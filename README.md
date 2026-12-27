@@ -1,6 +1,6 @@
 # alignAfrica, field sessions to partner report
 
-Website demo for the Future4Binti pilot. The front page follows one sample record from Afambo to Addis Ababa on a simplified drawn map (positions in src/map.ts, not an official map). Every page after sign in uses the same map as its heading. Colours follow the official logo, --main and --red in src/index.css.
+Website demo for the Future4Binti pilot. The front page follows the 39 people of one sample session from Afambo to Addis Ababa on a simplified drawn map (positions in src/map.ts, not an official map). Every page after sign in uses the same map as its heading. Colours follow the official logo, --main and --red in src/index.css.
 
 Everything runs in the browser with sample names and numbers. Nothing is sent anywhere, and there is no server, encryption or backup yet.
 

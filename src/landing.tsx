@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as S from './store'
 import { PLACES, ROAD, at, type Place } from './map'
 import { Shapes, Wheel, Band, standAt } from './ground'
+import { Circle, Hundred } from './circle'
 import { Facts } from './field'
 import { Usual } from './office'
 import { ThemeButton, Icon, Num, State, toast } from './ui'
@@ -35,10 +36,12 @@ const NAMES: Record<Place, [string, number, number, 'start' | 'end' | 'middle']>
 // place where the record stands, the corners the camera shows, the places with a name
 const VIEWS: { stop: Place; box: [number, number, number, number]; show: Place[] }[] = [
   { stop: 'afambo', box: [38.5, 12.05, 41.95, 8.4], show: ['afambo', 'semera', 'addis'] },
+  { stop: 'afambo', box: [41.0, 12.2, 42.7, 10.6], show: ['afambo'] },
   { stop: 'afambo', box: [41.34, 11.66, 41.9, 11.0], show: ['afambo', 'asayita'] },
   { stop: 'semera', box: [40.8, 12.0, 41.82, 11.25], show: ['afambo', 'semera'] },
   { stop: 'addis', box: [38.3, 12.0, 41.9, 8.3], show: ['afambo', 'semera', 'addis'] },
   { stop: 'addis', box: [38.2, 9.7, 39.7, 8.3], show: ['addis'] },
+  { stop: 'afambo', box: [41.34, 11.66, 41.9, 11.0], show: ['afambo', 'asayita'] },
 ]
 function Land({ step }: { step: number }) {
   const svg = useRef<SVGSVGElement>(null), cam = useRef<SVGGElement>(null), road = useRef<SVGPathElement>(null), gone = useRef<SVGPathElement>(null), rec = useRef<SVGGElement>(null), now = useRef<number[] | null>(null), stops = useRef<Record<string, number>>({}), goal = useRef(step)
@@ -64,15 +67,16 @@ function Land({ step }: { step: number }) {
     let id = 0, t0 = 0; const long = 1100, go = (t: number) => { t0 ||= t; const f = Math.min(1, Math.max(0, (t - t0) / long)), e = f < .5 ? 4 * f ** 3 : 1 - (-2 * f + 2) ** 3 / 2; put(a.map((x, i) => x + (b[i] - x) * e)); if (f < 1) id = requestAnimationFrame(go) }
     id = requestAnimationFrame(go); return () => cancelAnimationFrame(id)
   }, [step])
-  const river = at(40.62, 9.95), under = at(41.78, 11.05)
+  const together = [0, 1, 2, 6].includes(step), river = at(40.62, 9.95), under = at(41.78, 11.05)
   return <svg ref={svg} className="land" role="img" aria-label="Simplified drawing of the road from Afambo in the Afar lowlands, through Asayita, Dubti and Semera, up to Addis Ababa. The Awash River runs beside it.">
     <g ref={cam}>
       <Shapes />
       <path d={ROAD} className="trace" pathLength={1} />
       <path d={ROAD} className="road" ref={road} /><path d={ROAD} className="gone" ref={gone} />
-      <g className="keep name water" data-x={under[0]} data-y={under[1]}><text y="16" textAnchor="middle" className={step === 1 ? '' : 'off'}>Lake Abbe</text></g>
-      <g className="keep name water" data-x={river[0]} data-y={river[1]}><text x="18" y="8" className={step === 0 || step === 3 ? '' : 'off'}>Awash River</text></g>
-      {(Object.keys(PLACES) as Place[]).map((n) => { const [t, x, y, a] = NAMES[n], on = VIEWS[step].show.includes(n); return <g key={n} className={`keep name n-${n}${on ? '' : ' off'}`} data-x={PLACES[n][0]} data-y={PLACES[n][1]}><rect x="-6" y="-6" width="12" height="12" rx="3.5" /><text x={x} y={y} textAnchor={a}>{t}</text></g> })}
+      <g className="keep name water" data-x={under[0]} data-y={under[1]}><text y="16" textAnchor="middle" className={step === 2 || step === 6 ? '' : 'off'}>Lake Abbe</text></g>
+      <g className="keep name water" data-x={river[0]} data-y={river[1]}><text x="18" y="8" className={step === 0 || step === 4 ? '' : 'off'}>Awash River</text></g>
+      <g className={'keep gather' + (together ? '' : ' off') + (step === 6 ? ' home' : '')} data-x={PLACES.afambo[0]} data-y={PLACES.afambo[1]}><Circle /></g>
+      {(Object.keys(PLACES) as Place[]).map((n) => { const [t, x, y, a] = n === 'afambo' && together ? (['Afambo', 0, innerWidth > 860 ? 122 : 74, 'middle'] as const) : NAMES[n], on = VIEWS[step].show.includes(n); return <g key={n} className={`keep name n-${n}${on ? '' : ' off'}`} data-x={PLACES[n][0]} data-y={PLACES[n][1]}><rect x="-6" y="-6" width="12" height="12" rx="3.5" /><text x={x} y={y} textAnchor={a}>{t}</text></g> })}
       <g ref={rec} className="rec"><rect x="-17" y="-20" width="34" height="40" rx="8" /><path d="M-8 -9H8M-8 -1H8M-8 7H1" /></g>
     </g></svg>
 }
@@ -82,9 +86,11 @@ const one = () => { const l = S.seed().sessions, s = l.find((x) => x.id === 'S-0
 // ---- what each person sees at that moment, made of the same parts as the real pages
 function Scene({ n, d }: { n: number; d: ReturnType<typeof one> }) {
   const { s, r } = d, late = d.l.find((x) => S.statusOf(x) === 'missing')!, near = ['S-09', 'S-11', 'S-12'].map((id) => d.l.find((x) => x.id === id)!)
-  if (n === 1) return <div className="shotphone"><p className="nosig">No signal</p><h3>School club session</h3><p>Afambo, site {s.site}</p><dl><div><dt>Total attendance</dt><dd>{r.total}</dd></div><div><dt>Women and girls</dt><dd>{r.women}</dd></div></dl><div className="share"><i style={{ width: `${(r.women! / r.total) * 100}%` }} /></div><p className="saved"><Icon n="check" />Saved on this phone</p></div>
-  if (n === 2) return <div className="shotpage"><h3>Semera, project office</h3>{near.map((x) => <div key={x.id} className={'line' + (x === s ? ' fresh' : '')}><Num s={x === s ? { ...x, approvedAt: null } : x} size={44} /><span><b>{x.woreda}</b>{S.personName(x.officer)}</span><State st={x === s ? 'review' : S.statusOf(x)} /></div>)}<p className="fake">Remind {S.personName(late.officer)}</p></div>
-  if (n === 3) return <div className="shotpage"><h3>Dawit checks session {S.num(s)}</h3><Facts r={r} /><Usual n={r.total} from={Math.min(...d.before)} to={Math.max(...d.before)} /><p className="fake">Approve {r.total} people</p></div>
+  if (n === 1) return <div className="shotpage why"><Hundred n={91} /><p><b>91 of 100</b>women in Afar</p></div>
+  if (n === 6) { const mine = d.l.filter((x) => x.officer === s.officer && x.approvedAt); return <div className="shotphone"><p className="nosig">{S.personName(s.officer)}</p><p className="big">{mine.reduce((t, x) => t + x.record!.total, 0)}</p><h3>people you counted are in the partner report</h3><div className="ask"><b>The elders asked</b><p>Who reads the numbers we collect?</p></div><div className="ask back"><b>The answer</b><p>The partner reads them, after a second person has checked.</p></div></div> }
+  if (n === 2) return <div className="shotphone"><p className="nosig">No signal</p><h3>School club session</h3><p>Afambo, site {s.site}</p><dl><div><dt>Total attendance</dt><dd>{r.total}</dd></div><div><dt>Women and girls</dt><dd>{r.women}</dd></div></dl><div className="share"><i style={{ width: `${(r.women! / r.total) * 100}%` }} /></div><p className="saved"><Icon n="check" />Saved on this phone</p></div>
+  if (n === 3) return <div className="shotpage"><h3>Semera, project office</h3>{near.map((x) => <div key={x.id} className={'line' + (x === s ? ' fresh' : '')}><Num s={x === s ? { ...x, approvedAt: null } : x} size={44} /><span><b>{x.woreda}</b>{S.personName(x.officer)}</span><State st={x === s ? 'review' : S.statusOf(x)} /></div>)}<p className="fake">Remind {S.personName(late.officer)}</p></div>
+  if (n === 4) return <div className="shotpage"><h3>Dawit checks session {S.num(s)}</h3><Facts r={r} /><Usual n={r.total} from={Math.min(...d.before)} to={Math.max(...d.before)} /><p className="fake">Approve {r.total} people</p></div>
   return <div className="shotpage report"><Wheel list={d.l}><b>{d.l.filter((x) => x.approvedAt).length}</b><span>of {d.l.length} sessions</span></Wheel><p><b>{d.people} people</b> in {d.kin.length} school clubs, {d.women} of them women and girls</p></div>
 }
 
@@ -112,30 +118,27 @@ export function Landing() {
     const parts = [...story.current!.querySelectorAll('.beat')], io = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting) set(parts.indexOf(e.target)) }), { rootMargin: '-55% 0px -45% 0px' }); parts.forEach((p) => io.observe(p)); return () => io.disconnect()
   }, [])
   const jump = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); const el = document.getElementById(id)!; el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); el.focus({ preventScroll: true }) }
-  const late = d.l.find((x) => S.statusOf(x) === 'missing')!, ok = d.l.filter((x) => x.approvedAt), total = ok.reduce((n, x) => n + x.record!.total, 0), wait = d.l.filter((x) => S.statusOf(x) === 'review').length, club = [...d.before, r.total].sort((a, b) => a - b)
+  const late = d.l.find((x) => S.statusOf(x) === 'missing')!, ok = d.l.filter((x) => x.approvedAt), club = [...d.before, r.total].sort((a, b) => a - b)
   const beats: [string, string, string][] = [
+    ['Why they talk', 'In Afar, it happened to 91 of every 100 women.', 'Female genital mutilation, among women aged 15 to 49. In the whole of Ethiopia it was 65. Future4Binti answers with conversation, one session after another.'],
     ['Afambo', `${r.total} people came. Nobody wrote a name.`, 'Kedija counts the school club on her phone. There is no signal here, and it does not matter. The form asks for totals and has no place for a name.'],
     ['Semera', 'The office knows without calling.', `The signal returns and the record sends itself. Mahlet sees who has reported, and that one dialogue in ${late.woreda} is still missing.`],
     ['Addis Ababa', 'A second person looks before it counts.', `Dawit compares it with earlier school clubs of ${d.before.join(' and ')} people. If a number looks wrong he asks, and the answer stays with the record.`],
     ['The partner', 'Now it is a number you can sign.', 'Only approved sessions take their colour and enter the report. The open ones are named, never hidden.'],
+    ['Afambo again', 'And the people who came hear back.', 'Kedija sees where her count went. She carries the answer home, so the next conversation can start with trust.'],
   ]
   return <div className="landing">
     <a className="skip" href="#people" onClick={jump('people')}>Skip to sign in</a>
-    <header className="top"><Mark /><nav aria-label="Page"><a href="#story" onClick={jump('story')}>One record</a><a href="#try" onClick={jump('try')}>Try it</a><a href="#people" onClick={jump('people')}>The desks</a><a href="#safe" onClick={jump('safe')}>Safeguarding</a></nav><ThemeButton /><a className="btn" href="#/enter">Sign in</a></header>
+    <header className="top"><Mark /><nav aria-label="Page"><a href="#why" onClick={jump('why')}>Why</a><a href="#story" onClick={jump('story')}>One record</a><a href="#try" onClick={jump('try')}>Try it</a><a href="#people" onClick={jump('people')}>The desks</a><a href="#safe" onClick={jump('safe')}>Safeguarding</a></nav><ThemeButton /><a className="btn" href="#/enter">Sign in</a></header>
     <main>
       <div className="journey" ref={story}>
-        <div className="stage"><Land step={step} /><i className={'shade' + (step ? ' on' : '')} /><div className={'slip' + (step ? ' on' : '')} aria-hidden="true">{[1, 2, 3, 4].map((n) => <div key={n} className={n === step ? 'now' : ''}><Scene n={n} d={d} /></div>)}</div></div>
-        <section className="beat first"><div><h1>What happens in Afambo should be heard in Addis Ababa.</h1><p>Future4Binti works to end female genital mutilation and child marriage in three woredas of Afar. This carries every session from the field to the partner report, and leaves every name behind.</p><div className="row"><a className="btn red" href="#story" onClick={jump('story')}>Follow one record</a><a className="btn soft" href="#/enter">Open the demo</a></div></div></section>
-        {beats.map(([w, h, t], i) => <section key={w} className="beat" id={i ? undefined : 'story'} tabIndex={i ? undefined : -1}><div><p className="where">{w}</p><h2>{h}</h2><p>{t}</p><div className="inline" aria-hidden="true"><Scene n={i + 1} d={d} /></div></div></section>)}
+        <div className="stage"><Land step={step} /><i className={'shade' + (step ? ' on' : '')} /><div className={'slip' + (step ? ' on' : '')} aria-hidden="true">{[1, 2, 3, 4, 5, 6].map((n) => <div key={n} className={n === step ? 'now' : ''}><Scene n={n} d={d} /></div>)}</div></div>
+        <section className="beat first"><div><h1>{r.total} people sat down to talk in Afambo. Who will hear about it?</h1><p>Future4Binti works to end female genital mutilation and child marriage in three woredas of Afar. Here each session travels from the field to the partner report, and every name stays at home.</p><div className="row"><a className="btn red" href="#why" onClick={jump('why')}>Follow the {r.total}</a><a className="btn soft" href="#/enter">Open the demo</a></div><p className="fineprint">The people and sessions here are samples.</p></div></section>
+        {beats.map(([w, h, t], i) => <section key={w} className="beat" id={['why', 'story'][i]} tabIndex={i < 2 ? -1 : undefined}><div><p className="where">{w}</p><h2>{h}</h2><p>{t}</p>{!i && <p className="fineprint">Survey of 2016, the newest we found for the region. <a href="https://www.unicef.org/ethiopia/stories/community-afar-join-forces-end-fgm" target="_blank" rel="noreferrer">Source: UNICEF Ethiopia</a></p>}<div className="inline" aria-hidden="true"><Scene n={i + 1} d={d} /></div></div></section>)}
       </div>
       <TryIt u={club} />
-      <section className="part asked"><h2>The questions that come before every deadline.</h2><dl>
-        <div><dt>Who has not reported?</dt><dd><b>{S.personName(late.officer)}, {S.placeOf(late)}.</b> {S.daysBetween(S.when(late.due), S.now())} days late. One touch sends a reminder.</dd></div>
-        <div><dt>Where does {total} come from?</dt><dd><b>{ok.length} approved sessions.</b> Touch the number and see who counted, who checked, and on which day.</dd></div>
-        <div><dt>What is still open?</dt><dd><b>{wait} wait for review, {d.l.length - ok.length - wait} has no update.</b> The report says so in plain words.</dd></div>
-        <div><dt>Which version is the right one?</dt><dd><b>The one the director signed.</b> If a figure changes later, it asks for a new draft.</dd></div></dl></section>
       <Desks />
-      <section className="part safe" id="safe" tabIndex={-1}><div className="two"><div><h2>Some things it never asks.</h2><p className="lede">A record about these subjects can put a person at risk. The safest detail is the one nobody wrote down.</p></div><dl><dt>Names</dt><dd>There is no field for a participant, only totals.</dd><dt>Cases</dt><dd>When feedback tells about harm, the form closes and sends the person to the safeguarding focal person.</dd><dt>Photos and location</dt><dd>Places are named by woreda and site number.</dd><dt>Small groups</dt><dd>Fewer than five people is never printed, and neither is a total that would give it away.</dd></dl></div></section>
+      <section className="part safe" id="safe" tabIndex={-1}><div className="two"><div><h2>Some things it never asks.</h2><p className="lede">A record about these subjects can put a person at risk. The safest detail is the one nobody wrote down.</p><svg className="ring" viewBox="-86 -86 172 172" role="img" aria-label="A circle of 39 people. Only the number is kept."><Circle /><text y="13" textAnchor="middle">39</text></svg></div><dl><dt>Names</dt><dd>There is no field for a participant, only totals.</dd><dt>Cases</dt><dd>When feedback tells about harm, the form closes and sends the person to the safeguarding focal person.</dd><dt>Photos and location</dt><dd>Places are named by woreda and site number.</dd><dt>Small groups</dt><dd>Fewer than five people is never printed, and neither is a total that would give it away.</dd></dl></div></section>
       <section className="close"><div><h2>{ok.length} sessions are ready. Finish the last {d.l.length - ok.length} yourself.</h2><p>Hold the phone in Afar and the desk in Addis Ababa at the same time. Eight short steps, from no signal to a signed report.</p><div className="row"><a className="btn red" href="#/live">Play the whole story</a><a className="btn soft" href="#/enter">Choose a desk</a></div><p className="pilot">The proposal starts small: one project, 10 to 12 weeks. Then you decide to continue, change or stop.</p></div><Wheel list={d.l}><img src="./brand/logo-480.webp" alt="" width="240" height="240" loading="lazy" /></Wheel></section>
     </main>
     <footer><Mark /><p>Future4Binti pilot. Demo with sample data, everything stays in this browser. The map is a simplified drawing, not an official map.</p></footer>

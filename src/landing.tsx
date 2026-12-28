@@ -5,6 +5,8 @@ import { Shapes, Wheel, Band, standAt } from './ground'
 import { Circle, Hundred } from './circle'
 import { Facts } from './field'
 import { Usual } from './office'
+import * as O from './org'
+import { CodeStep } from './bigger'
 import { ThemeButton, Icon, Num, State, toast, tr, setLang, chosen, LANGS } from './ui'
 
 export const Mark = () => <a className="mark" href="#/" aria-label="alignAfrica, front page"><img src="./brand/logo-160.webp" width="52" height="52" alt="" /><span>alignAfrica</span></a>
@@ -19,15 +21,17 @@ const TOOLS: Record<S.Role, [string, string, string]> = {
   director: ['See only what needs a director', 'Follow progress, money and community in one place', 'Sign the report or send it back'],
   admin: ['Give access and take it away', 'See who did what, and when', 'Settle what must be agreed before real use'],
 }
-const enter = (p: S.Person) => { const no = S.enter(p.id); if (no) toast(no); else location.hash = '#/' + homeOf(p.role) }
-const jobOf = (p: S.Person) => tr(S.ROLE[p.role]) + (p.role === 'officer' ? `, ${tr(S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? '')}` : '')
+/** Who stands at the door and still has to show the code. */
+let door = ''
+const enter = (p: S.Person) => { if (p.active && O.needsCode(p)) { door = p.id; if (!/^#\/enter/.test(location.hash)) location.hash = '#/enter'; dispatchEvent(new Event('door')); return } const no = O.enter(p.id); if (no) toast(no); else location.hash = '#/' + homeOf(p.role) }
+const jobOf = (p: S.Person) => tr(S.ROLE[p.role]) + (p.role === 'officer' ? `, ${tr(S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? S.desk.org.area[p.id] ?? '')}` : '')
 export function People() {
   return <div className="people">{S.everyone().map((p) => <button key={p.id} onClick={() => enter(p)} disabled={!p.active}><b>{p.name}</b><span className="job">{jobOf(p)}</span><span>{tr(p.active ? TOOLS[p.role][0] : 'Access is switched off')}</span><Icon n="next" /></button>)}</div>
 }
 export function Enter() {
-  standAt('semera')
+  standAt('semera'); const [who, ask] = useState(door), p = S.everyone().find((x) => x.id === who); useEffect(() => { const f = () => ask(door); addEventListener('door', f); return () => { removeEventListener('door', f); door = '' } }, [])
   return <div className="enter"><header className="top"><Mark /><a className="backlink" href="#/"><Icon n="back" />{tr('Front page')}</a><ThemeButton /></header>
-    <main><Band t={tr('Who are you today?')} lede={tr('Touch a name to go in. Everyone sees only what their work needs. All names are samples.')} /><div className="langs" role="group" aria-label={tr('Language')}>{LANGS.map((l) => <button key={l.id} lang={l.id} aria-pressed={chosen() === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}</div><People /><a className="wide" href="#/live"><b>{tr('Presenting this to someone?')}</b><span>{tr('Show the phone and the office side by side')}</span><Icon n="next" /></a><p className="fine">{tr('This is a demo, so there is no password here. At launch each person signs in with a private password.')}</p></main></div>
+    <main><Band t={tr('Who are you today?')} lede={tr('Touch a name to go in. Everyone sees only what their work needs. All names are samples.')} /><div className="langs" role="group" aria-label={tr('Language')}>{LANGS.map((l) => <button key={l.id} lang={l.id} aria-pressed={chosen() === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}</div><People />{p && <CodeStep key={p.id} p={p} close={() => { door = ''; ask('') }} done={() => { door = ''; location.hash = '#/' + homeOf(p.role) }} />}<a className="wide" href="#/live"><b>{tr('Presenting this to someone?')}</b><span>{tr('Show the phone and the office side by side')}</span><Icon n="next" /></a><p className="fine">{tr('This is a demo, so there is no password here. Accounts that can change numbers, money or access show the second step.')}</p></main></div>
 }
 
 // ---- one real record of the sample data travels the road, one stop for each part of the text

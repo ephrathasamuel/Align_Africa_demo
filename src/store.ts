@@ -1,8 +1,9 @@
 // The record and its rules. Same shape and same rules as lib/store.dart in the phone app,
 // so the website and the phone read and write one record in this browser.
 import { seedDesk, goodDesk, type Desk } from './desk'
+import { seedOrg, sealLog, over } from './org'
 export type Role = 'officer' | 'coordinator' | 'reviewer' | 'reporting' | 'director' | 'admin' | 'finance'
-export type Can = 'record' | 'plan' | 'review' | 'report' | 'signOff' | 'partners' | 'people' | 'seeLog' | 'pilot' | 'voice' | 'answer' | 'check' | 'money'
+export type Can = 'record' | 'plan' | 'review' | 'report' | 'signOff' | 'partners' | 'people' | 'seeLog' | 'pilot' | 'voice' | 'answer' | 'check' | 'money' | 'grant'
 export type Status = 'planned' | 'missing' | 'returned' | 'review' | 'approved'
 export interface Person { id: string; name: string; role: Role; active: boolean }
 export interface Rec { held: boolean; date: string; total: number; women: number | null; note: string; savedAt: string }
@@ -24,7 +25,7 @@ export interface Msg { room: string; by: string; text: string; at: string }
 interface Talk { msgs: Msg[]; seen: Record<string, string> }
 
 export const ROLE: Record<Role, string> = { officer: 'Community mobilizer', coordinator: 'Project coordinator', reviewer: 'MERL officer', finance: 'Finance officer', reporting: 'Reporting lead', director: 'Programme director', admin: 'IT administrator' }
-const RIGHTS: Record<Role, Can[]> = { officer: ['record', 'voice'], coordinator: ['plan', 'partners', 'answer'], reviewer: ['review', 'check'], finance: ['money'], reporting: ['report', 'partners'], director: ['signOff', 'pilot', 'seeLog'], admin: ['people', 'seeLog'] }
+const RIGHTS: Record<Role, Can[]> = { officer: ['record', 'voice'], coordinator: ['plan', 'partners', 'answer'], reviewer: ['review', 'check'], finance: ['money'], reporting: ['report', 'partners'], director: ['signOff', 'pilot', 'seeLog', 'grant'], admin: ['people', 'seeLog'] }
 export const WOREDAS = ['Dubti', 'Asayita', 'Afambo']
 export const INDICATORS = [
   { id: '1.1', session: 'Community dialogue', text: 'People attending community dialogue sessions' },
@@ -112,7 +113,7 @@ const ses = (k: string, v?: string | null) => { try { if (v === undefined) retur
 const good = (d: any): d is Db => d && ['people', 'sessions', 'partners', 'reports', 'notices', 'log'].every((k) => Array.isArray(d[k])) && d.sessions.length > 0 && typeof d.n === 'number' && typeof d.phone === 'object'
 
 export let db: Db, talk: Talk, desk: Desk
-const newDesk = () => { const d = addDays(now(), 0); return seedDesk((n, h, m = 0) => iso(addDays(d, n, h, m))) }
+const newDesk = (): Desk => { const d = addDays(now(), 0); return { ...seedDesk((n, h, m = 0) => iso(addDays(d, n, h, m))), org: seedOrg() } }
 let version = 0
 const heard = new Set<() => void>()
 export const listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f) } }
@@ -121,12 +122,21 @@ const tell = () => { version++; heard.forEach((f) => f()) }
 function pull() {
   try { const d = JSON.parse(JSON.parse(read(KEY)!)); db = good(d) ? d : seed() } catch { db = seed() }
   try { const t = JSON.parse(read(TALK)!); talk = Array.isArray(t.msgs) && t.seen ? t : seedTalk() } catch { talk = seedTalk() }
-  try { const k = JSON.parse(read(DESK)!); desk = goodDesk(k) ? k : newDesk() } catch { desk = newDesk() }
+  try { const k = JSON.parse(read(DESK)!); desk = goodDesk(k) ? { ...k, org: { ...seedOrg(), ...k.org } } : newDesk() } catch { desk = newDesk() }
 }
-const push = () => { write(KEY, JSON.stringify(JSON.stringify(db))); write(TALK, JSON.stringify(talk)); write(DESK, JSON.stringify(desk)) }
+const push = () => { sealLog(); write(KEY, JSON.stringify(JSON.stringify(db))); write(TALK, JSON.stringify(talk)); write(DESK, JSON.stringify(desk)) }
 export function start(at?: () => Date) {
   if (at) clock = at
   pull(); remindAll(); push(); tell()
+}
+/** The whole record as one text, for a copy, and back again. */
+export const copyText = () => JSON.stringify({ db, talk, desk })
+export function restore(by: Person, text: string): string | null {
+  if (!may(by, 'people')) return 'Only the IT administrator can bring a copy back.'
+  try {
+    const x = JSON.parse(text); if (!good(x.db) || !goodDesk(x.desk) || !Array.isArray(x.talk?.msgs) || x.db.people.some((p: Person) => p.role === 'finance' || !ROLE[p.role])) return 'This file is not a copy of this system.'
+    db = x.db; talk = x.talk; desk = { ...x.desk, org: { ...seedOrg(), ...x.desk.org } }; log(by, 'Brought a locked copy back', ''); push(); tell(); return null
+  } catch { return 'This file is not a copy of this system.' }
 }
 export function reset() { db = seed(); talk = seedTalk(); desk = newDesk(); remindAll(); push(); tell() }
 if (typeof window !== 'undefined') {
@@ -144,10 +154,11 @@ export function change(rule: () => string | null | void): string | null {
 /** The people of the shared record, and the desks that only the website has. */
 export const everyone = () => [...db.people, ...desk.staff]
 export const allLog = () => [...db.log, ...desk.log].sort((a, b) => (a.at < b.at ? -1 : 1))
-export const user = () => everyone().find((p) => p.id === ses('align_web') && p.active) ?? null
+export const user = () => everyone().find((p) => p.id === ses('align_web') && p.active && !over(p.id)) ?? null
 export function enter(id: string) {
   const p = everyone().find((x) => x.id === id)
   if (!p?.active) return 'This account is switched off. Ask the IT administrator.'
+  if (over(id)) return 'The last day of this account has passed. Ask the IT administrator.'
   const no = change(() => log(p, 'Signed in', '')); ses('align_web', id); tell(); return no
 }
 export function leave() { const p = user(); if (p) change(() => log(p, 'Signed out', '')); ses('align_web', null); tell() }
@@ -172,7 +183,7 @@ export const noticesOf = (p: Person): Notice[] => [...db.notices, ...desk.alerts
 
 const t = () => iso(now())
 export const notify = (to: string, title: string, text: string, ref: string) => { (desk.staff.some((x) => x.id === to) ? desk.alerts : db.notices).push({ to, title, text, ref, at: t(), seen: false }) }
-export const notifyRole = (role: Role, title: string, text: string, ref: string) => db.people.filter((p) => p.role === role && p.active).forEach((p) => notify(p.id, title, text, ref))
+export const notifyRole = (role: Role, title: string, text: string, ref: string) => everyone().filter((p) => p.role === role && p.active).forEach((p) => notify(p.id, title, text, ref))
 export const log = (p: Person, text: string, ref: string) => { (desk.staff.some((x) => x.id === p.id) ? desk.log : db.log).push({ by: p.id, text, ref, at: t() }) }
 const line = (s: Session, by: string, kind: string, text: string) => { s.story.push({ by, kind, text, at: t() }) }
 export const seeNotices = (p: Person) => { if (noticesOf(p).some((n) => !n.seen)) change(() => { [...db.notices, ...desk.alerts].forEach((n) => { if (n.to === p.id) n.seen = true }) }) }

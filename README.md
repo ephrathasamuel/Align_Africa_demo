@@ -2,24 +2,41 @@
 
 Website demo for the Future4Binti pilot. The front page follows the 39 people of one sample session from Afambo to Addis Ababa on a simplified drawn map (positions in src/map.ts, not an official map). After sign in there is no header: the pages stand in a list at the side, on a phone in a bar at the bottom. Colours follow the official logo, --main and --red in src/index.css.
 
-Everything runs in the browser with sample names and numbers. Nothing is sent anywhere, and there is no server, encryption or backup yet.
+Everything runs in the browser with sample names and numbers. Nothing is sent anywhere, and there is no server yet. What that means is listed under Works here, and official system.
 
 ## Open it
 Double click `Start demo.cmd`, or run `npm install` and `npm run dev`.
 
 ## Pages
 * Front page: the story, moved by scrolling
-* Sign in: touch one of nine sample people, no password
+* Sign in: touch one of nine sample people, no password. Accounts that can change numbers, money or access show a second step with a six digit code, and the phone with the code stands beside it
 * My day: the first thing to do, then the rest, and every tool in plain words. The same first page for everybody
 * Community mobilizer: sessions, counting by touch, questions, groups, ready answers, activity report, places
 * Project coordinator: sessions by step or on the map, questions with who asked, where and how many, team, work plan, places, partners
 * MERL officer: check numbers, paper check, targets, quality of the numbers
 * Finance officer: budget with a forecast, payments, cost of a session and of a person
 * Reporting lead: report, what is missing and who has it, partners
-* Programme director: report, questions, targets, budget, pilot results, activity
-* IT administrator: access, agreements before real use, languages, copy of the data, activity
+* Programme director: overview of all programmes and regions, access to decide, security, report, questions, targets, budget, pilot results, activity
+* IT administrator: people and invitations, security and incidents, connections, size and speed, agreements before real use, languages, copy of the data, activity
 * Everybody: messages, agreed actions, help, and Find (Ctrl and K)
 * Phone and office together: `#/live`, with an eight step guide
+
+## Works here, and official system
+Works in the browser now:
+* Six digit codes, automatic sign out, a rest after five wrong codes (src/guard.ts, src/org.ts)
+* Access that can change numbers, money or accounts needs the director as well as IT. Access can have a last day
+* An activity list where every line is sealed with the line before it, so a change shows
+* A copy of everything, locked with a password (AES-GCM 256)
+* Incidents with the 72 hours of the Ethiopian data law. A lawyer must confirm the rules
+* An overview with filters, a table and a file for Excel. Programmes B and C are made up (src/many.ts)
+* Test files for DHIS2, IATI and Excel, and a check of rows from Kobo. Nothing is sent, and the codes are samples
+* A speed test with up to 100,000 made up sessions
+
+Needs the official system, with a server:
+* Real passwords and company sign in. In this demo whoever has the browser can read and change its data
+* Encryption of stored data, tested backups, and storage where the law asks
+* Real connections with partner systems, after they are agreed
+* A test by outside security experts, and watching day and night
 
 ## Languages
 * English, and a draft in Amharic that needs a native reader (src/amharic*.json). The front page and the partner report are in English only.

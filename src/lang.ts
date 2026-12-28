@@ -4,11 +4,12 @@ import * as S from './store'
 import phone from './amharic.json'
 import desk from './amharic-desk.json'
 import panels from './amharic-panels.json'
+import bigger from './amharic-bigger.json'
 import afar from './afar.json'
 
 export type Lang = 'en' | 'am' | 'aa'
 export const LANGS: { id: Lang; name: string; short: string }[] = [{ id: 'en', name: 'English', short: 'EN' }, { id: 'am', name: 'አማርኛ', short: 'አማ' }, { id: 'aa', name: 'Qafar af', short: 'QA' }]
-const KEY = 'align_web_lang', PHONE = 'flutter.align_lang', words: Record<string, string> = { ...phone, ...desk, ...panels }
+const KEY = 'align_web_lang', PHONE = 'flutter.align_lang', words: Record<string, string> = { ...phone, ...desk, ...bigger, ...panels }
 /** The Afar draft, by the English sentence. */
 export const AFAR: Record<string, string> = afar
 // Afar month names from the Unicode language data (CLDR)

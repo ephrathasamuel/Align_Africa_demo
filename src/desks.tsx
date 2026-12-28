@@ -1,3 +1,4 @@
+import { LockedCopy } from './bigger'
 // The first page of every desk, and the tools that belong to one kind of work.
 import { useState, type ReactNode } from 'react'
 import * as S from './store'
@@ -117,6 +118,7 @@ export function Copy({ me }: { me: S.Person }) {
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ madeAt: S.iso(S.now()), record: S.db, desks: S.desk, talk: S.talk }, null, 1)], { type: 'application/json' })); a.download = `alignafrica-copy-${S.dayValue(S.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2e4); S.logExport(me, 'a copy of all data'); toast('The copy is in your downloads. Keep it in a safe place.') }
   return <><Top t={tr('Copy of the data')} lede={tr('Everything in this demo lives in this browser. A copy keeps it if the browser is cleared.')} how={['Save a copy once a week.', 'Keep it where only you and the director can open it.', 'In real use the server makes this copy every night. That part is not built yet.']}><button className="btn" onClick={save}><Icon n="copy" />{tr('Save a copy')}</button></Top>
     <dl className="panel gloss nums">{n.map(([a, b]) => <div key={a}><dt>{tr(a)}</dt><dd>{b}</dd></div>)}</dl>
+    <LockedCopy me={me} />
     <h2 className="sub">{tr('Start the demo again')}</h2><div className="panel pad"><p>{tr('This removes everything entered in this browser and brings the sample data back.')}</p><button className="btn soft" onClick={() => ask(true)}>{tr('Bring the sample data back')}</button></div>
     {sure && <Dialog title={tr('Remove everything entered here?')} close={() => ask(false)}><p>{tr('Save a copy first if you still need it.')}</p><div className="row"><button className="btn red" onClick={() => { S.reset(); ask(false); toast('The sample data is back.') }}>{tr('Yes, start again')}</button><button className="btn soft" onClick={() => ask(false)}>{tr('Not now')}</button></div></Dialog>}</>
 }

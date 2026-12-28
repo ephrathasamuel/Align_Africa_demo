@@ -1,6 +1,7 @@
 // Records of the desks that only exist on the website: groups, community feedback, targets, recounts, money, readiness.
 // They live under their own key, so the record shared with the phone app keeps its shape.
 import type { LogLine, Person } from './store'
+import type { Org } from './org'
 export interface Group { id: string; woreda: string; name: string; last: string | null; next: string | null }
 export type Kind = 'Question' | 'Suggestion' | 'Concern' | 'Thanks'
 export interface Step { by: string; kind: 'written' | 'answered' | 'told' | 'again'; text: string; at: string }
@@ -20,11 +21,11 @@ export interface Cost { session: string; amount: number; paper: boolean }
 export interface Desk {
   staff: Person[]; log: LogLine[]; groups: Group[]; voices: Voice[]; goals: Record<string, number>; why: Record<string, string>
   recounts: Recount[]; budget: Budget[]; costs: Cost[]; months: Record<string, { text: string; at: string }>; ready: Record<string, { owner: string; at: string }>; kept: Record<string, string>; n: number
-  book: Answer[]; actions: Action[]; sites: Site[]; alerts: Alert[]; prep: Record<string, string[]>; tally: Record<string, Tally>; notes: Record<string, Note[]>; words: Record<string, string>
+  book: Answer[]; actions: Action[]; sites: Site[]; alerts: Alert[]; prep: Record<string, string[]>; tally: Record<string, Tally>; notes: Record<string, Note[]>; words: Record<string, string>; org: Org
 }
 export const goodDesk = (d: any): d is Desk => !!d && ['staff', 'log', 'groups', 'voices', 'recounts', 'budget', 'costs', 'book', 'actions', 'sites', 'alerts'].every((k) => Array.isArray(d[k])) && ['goals', 'why', 'months', 'ready', 'kept', 'prep', 'tally', 'notes', 'words'].every((k) => d[k] && typeof d[k] === 'object')
 const FAQ = 'https://www.unfpa.org/resources/female-genital-mutilation-fgm-frequently-asked-questions'
-export function seedDesk(at: (day: number, h: number, m?: number) => string): Desk {
+export function seedDesk(at: (day: number, h: number, m?: number) => string): Omit<Desk, 'org'> {
   const g = (id: string, woreda: string, name: string, last: number | null, next: number | null): Group => ({ id, woreda, name, last: last === null ? null : at(last, 10), next: next === null ? null : at(next, 10) })
   const v = (n: number, woreda: string, by: string, kind: Kind, way: string, more: [topic: string, group: string, share: string, site: number | null, session: string, soon?: boolean], text: string, day: number, answer = '', answered: number | null = null, told: number | null = null): Voice => {
     const [topic, group, share, site, session, soon = false] = more, when = at(day, 15, n * 6), a = answered === null ? null : at(answered, 9, 30), b = told === null ? null : at(told, 16, 10)

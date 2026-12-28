@@ -1,6 +1,7 @@
 // The rules behind the tools of each desk. Same habit as store.ts: a rule answers with the reason when it says no.
 import * as S from './store'
 import type { Kind, Voice, More, Gate, Tally } from './desk'
+import { openAsks, mustTell } from './org'
 
 const { change, iso, now, when, daysBetween, hasContact, NO_CONTACT } = S
 const t = () => iso(now())
@@ -11,7 +12,7 @@ export const GROUPS = ['Elders and clan leaders', 'Religious leaders', 'Local le
 export const SHARES = ['A few people', 'About half', 'Most of the group', 'Not sure']
 
 // ---- community mobilizer
-export const myWoreda = (p: S.Person) => S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? S.WOREDAS[0]
+export const myWoreda = (p: S.Person) => S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? S.desk.org.area[p.id] ?? S.WOREDAS[0]
 export const groupLate = (g: { last: string | null }) => !g.last || daysBetween(when(g.last), now()) > LIMIT.group
 export const meet = (by: S.Person, id: string, next: string) => change(() => {
   const g = S.desk.groups.find((x) => x.id === id)
@@ -251,6 +252,7 @@ export function tasksOf(p: S.Person): Task[] {
     const hold = beforeSending().filter((x) => !x.ok); if (hold.length && r?.status !== 'shared') add('soon', one(hold.length, '1 thing is missing for a full report', '{0} things are missing for a full report'), hold[0].text, 'missing', 'See who has it')
   }
   if (p.role === 'director') {
+    for (const a of openAsks()) add('today', `Decide about access: ${a.name}`, S.ROLE[a.role], 'asks', 'Read and decide')
     if (r?.status === 'sent') add('today', `Sign report version ${r.version}`, `Sent by ${S.personName(r.madeBy)}`, 'report', 'Read and decide')
     const late = S.desk.voices.filter((v) => voiceState(v) === 'late'); if (late.length) add('late', one(late.length, '1 community question waits too long', '{0} community questions wait too long'), late[0].text, 'voices', 'See the questions', late[0].id)
     const miss = all.filter((s) => st(s) === 'missing'); if (miss.length) add('today', one(miss.length, '1 session has no numbers', '{0} sessions have no numbers'), `${what(miss[0])}, with ${S.personName(miss[0].officer)}`, 'talk', 'Ask about it', miss[0].id)
@@ -259,6 +261,7 @@ export function tasksOf(p: S.Person): Task[] {
     const money = budget().filter((b) => b.off); if (money.length) add('soon', one(money.length, '1 budget line is off the plan', '{0} budget lines are off the plan'), money.map((b) => `${b.name} ${Math.round(b.pct)}%${b.why ? `: ${b.why}` : ''}`).join(', '), 'money', 'See the budget')
   }
   if (p.role === 'admin') {
+    for (const i of S.desk.org.incidents.filter((x) => !x.closedAt)) add(mustTell(i) ? 'late' : 'today', mustTell(i) ? 'Tell the authority about an incident' : 'Close an incident', i.what, 'security', 'Open it')
     const open = LATER.filter((x) => !S.desk.ready[x]); if (open.length) add('today', one(open.length, '1 thing to agree before real use', '{0} things to agree before real use'), open[0], 'safe', 'Open the list')
     const ask = S.everyone().filter((x) => x.active && x.id !== p.id && !S.desk.kept[x.id]).length; if (ask) add('soon', one(ask, 'Check if 1 person still needs access', 'Check if {0} people still need access'), 'Do this once in every period', 'people', 'Open the people')
   }

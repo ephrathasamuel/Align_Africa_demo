@@ -5,11 +5,11 @@ import { Shapes, Wheel, Band, standAt } from './ground'
 import { Circle, Hundred } from './circle'
 import { Facts } from './field'
 import { Usual } from './office'
-import { ThemeButton, Icon, Num, State, toast } from './ui'
+import { ThemeButton, Icon, Num, State, toast, tr, setLang, chosen, LANGS } from './ui'
 
 export const Mark = () => <a className="mark" href="#/" aria-label="alignAfrica, front page"><img src="./brand/logo-160.webp" width="52" height="52" alt="" /><span>alignAfrica</span></a>
-const FIRST: Record<S.Role, string> = { officer: 'my', coordinator: 'field', reviewer: 'review', finance: 'money', reporting: 'report', director: 'today', admin: 'people' }
-export const homeOf = (r: S.Role) => FIRST[r]
+/** Every desk opens on My day, the list of what waits for this person. */
+export const homeOf = (_: S.Role) => 'home'
 const TOOLS: Record<S.Role, [string, string, string]> = {
   officer: ['Count a session, with or without signal', 'Write down what people say, and bring the answer back', 'Send an activity report that is already filled in'],
   coordinator: ['See all three woredas on one map', 'Find the session nobody has planned', 'Answer the community in time'],
@@ -20,14 +20,14 @@ const TOOLS: Record<S.Role, [string, string, string]> = {
   admin: ['Give access and take it away', 'See who did what, and when', 'Settle what must be agreed before real use'],
 }
 const enter = (p: S.Person) => { const no = S.enter(p.id); if (no) toast(no); else location.hash = '#/' + homeOf(p.role) }
-const jobOf = (p: S.Person) => S.ROLE[p.role] + (p.role === 'officer' ? `, ${S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? ''}` : '')
+const jobOf = (p: S.Person) => tr(S.ROLE[p.role]) + (p.role === 'officer' ? `, ${tr(S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? '')}` : '')
 export function People() {
-  return <div className="people">{S.everyone().map((p) => <button key={p.id} onClick={() => enter(p)} disabled={!p.active}><b>{p.name}</b><span className="job">{jobOf(p)}</span><span>{p.active ? TOOLS[p.role][0] : 'Access is switched off'}</span><Icon n="next" /></button>)}</div>
+  return <div className="people">{S.everyone().map((p) => <button key={p.id} onClick={() => enter(p)} disabled={!p.active}><b>{p.name}</b><span className="job">{jobOf(p)}</span><span>{tr(p.active ? TOOLS[p.role][0] : 'Access is switched off')}</span><Icon n="next" /></button>)}</div>
 }
 export function Enter() {
   standAt('semera')
-  return <div className="enter"><header className="top"><Mark /><a className="backlink" href="#/"><Icon n="back" />Front page</a><ThemeButton /></header>
-    <main><Band t="Who are you today?" lede="Touch a name to go in. Everyone sees only what their work needs. All names are samples." /><People /><a className="wide" href="#/live"><b>Presenting this to someone?</b><span>Show the phone and the office side by side</span><Icon n="next" /></a><p className="fine">This is a demo, so there is no password here. At launch each person signs in with a private password.</p></main></div>
+  return <div className="enter"><header className="top"><Mark /><a className="backlink" href="#/"><Icon n="back" />{tr('Front page')}</a><ThemeButton /></header>
+    <main><Band t={tr('Who are you today?')} lede={tr('Touch a name to go in. Everyone sees only what their work needs. All names are samples.')} /><div className="langs" role="group" aria-label={tr('Language')}>{LANGS.map((l) => <button key={l.id} lang={l.id} aria-pressed={chosen() === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}</div><People /><a className="wide" href="#/live"><b>{tr('Presenting this to someone?')}</b><span>{tr('Show the phone and the office side by side')}</span><Icon n="next" /></a><p className="fine">{tr('This is a demo, so there is no password here. At launch each person signs in with a private password.')}</p></main></div>
 }
 
 // ---- one real record of the sample data travels the road, one stop for each part of the text
@@ -89,7 +89,7 @@ function Scene({ n, d }: { n: number; d: ReturnType<typeof one> }) {
   if (n === 1) return <div className="shotpage why"><Hundred n={91} /><p><b>91 of 100</b>women in Afar</p></div>
   if (n === 6) { const mine = d.l.filter((x) => x.officer === s.officer && x.approvedAt); return <div className="shotphone"><p className="nosig">{S.personName(s.officer)}</p><p className="big">{mine.reduce((t, x) => t + x.record!.total, 0)}</p><h3>people you counted are in the partner report</h3><div className="ask"><b>The elders asked</b><p>Who reads the numbers we collect?</p></div><div className="ask back"><b>The answer</b><p>The partner reads them, after a second person has checked.</p></div></div> }
   if (n === 2) return <div className="shotphone"><p className="nosig">No signal</p><h3>School club session</h3><p>Afambo, site {s.site}</p><dl><div><dt>Total attendance</dt><dd>{r.total}</dd></div><div><dt>Women and girls</dt><dd>{r.women}</dd></div></dl><div className="share"><i style={{ width: `${(r.women! / r.total) * 100}%` }} /></div><p className="saved"><Icon n="check" />Saved on this phone</p></div>
-  if (n === 3) return <div className="shotpage"><h3>Semera, project office</h3>{near.map((x) => <div key={x.id} className={'line' + (x === s ? ' fresh' : '')}><Num s={x === s ? { ...x, approvedAt: null } : x} size={44} /><span><b>{x.woreda}</b>{S.personName(x.officer)}</span><State st={x === s ? 'review' : S.statusOf(x)} /></div>)}<p className="fake">Remind {S.personName(late.officer)}</p></div>
+  if (n === 3) return <div className="shotpage"><h3>Semera, project office</h3>{near.map((x) => <div key={x.id} className={'line' + (x === s ? ' fresh' : '')}><Num s={x === s ? { ...x, approvedAt: null } : x} size={44} /><span><b>{x.woreda}</b>{S.personName(x.officer)}</span><State plain st={x === s ? 'review' : S.statusOf(x)} /></div>)}<p className="fake">Remind {S.personName(late.officer)}</p></div>
   if (n === 4) return <div className="shotpage"><h3>Dawit checks session {S.num(s)}</h3><Facts r={r} /><Usual n={r.total} from={Math.min(...d.before)} to={Math.max(...d.before)} /><p className="fake">Approve {r.total} people</p></div>
   return <div className="shotpage report"><Wheel list={d.l}><b>{d.l.filter((x) => x.approvedAt).length}</b><span>of {d.l.length} sessions</span></Wheel><p><b>{d.people} people</b> in {d.kin.length} school clubs, {d.women} of them women and girls</p></div>
 }

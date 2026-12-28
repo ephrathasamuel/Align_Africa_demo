@@ -1,11 +1,14 @@
 // The rules behind the tools of each desk. Same habit as store.ts: a rule answers with the reason when it says no.
 import * as S from './store'
-import type { Kind } from './desk'
+import type { Kind, Voice, More, Gate, Tally } from './desk'
 
 const { change, iso, now, when, daysBetween, hasContact, NO_CONTACT } = S
 const t = () => iso(now())
 /** Sample limits, each one is set by the donor agreement or the team before real use. */
-export const LIMIT = { answer: 5, group: 30, off: 10, low: 90, high: 110 }
+export const LIMIT = { answer: 5, group: 30, off: 10, low: 90, high: 110, site: 7 }
+export const TOPICS = ['Health', 'Religion', 'Law', 'Marriage and school', 'Time and place', 'How we use the numbers', 'Something else']
+export const GROUPS = ['Elders and clan leaders', 'Religious leaders', 'Local leaders', 'Mothers and caregivers', 'Men', 'Youth', 'Teachers and students', 'Several groups']
+export const SHARES = ['A few people', 'About half', 'Most of the group', 'Not sure']
 
 // ---- community mobilizer
 export const myWoreda = (p: S.Person) => S.db.sessions.find((s) => s.officer === p.id)?.woreda ?? S.WOREDAS[0]
@@ -16,28 +19,45 @@ export const meet = (by: S.Person, id: string, next: string) => change(() => {
   if (next && !(daysBetween(now(), S.fromDay(next)) > 0)) return 'The next meeting must be after today.'
   g.last = t(); g.next = next ? iso(S.fromDay(next)) : null; S.log(by, `Met the group ${g.name}, ${g.woreda}`, '')
 })
-export const addVoice = (by: S.Person, kind: Kind, way: string, text: string, harm: boolean | null) => change(() => {
+const plain: More = { topic: 'Something else', group: 'Several groups', share: 'Not sure', site: null, session: '', soon: false }
+export const addVoice = (by: S.Person, kind: Kind, way: string, text: string, harm: boolean | null, more: Partial<More> = {}) => change(() => {
   if (!S.may(by, 'voice')) return 'Only a community mobilizer can write feedback.'
   if (harm === null) return 'Answer the safety question first.'
   if (harm) return 'Do not write this here. Tell the safeguarding focal person.'
   if (text.trim().length < 8) return 'Write what the community said.'
   if (hasContact(text)) return NO_CONTACT
-  S.desk.voices.push({ id: 'V-' + ++S.desk.n, woreda: myWoreda(by), by: by.id, kind, way, text: text.trim().slice(0, 300), at: t(), answer: '', answeredAt: null, toldAt: null })
-  S.notifyRole('coordinator', 'Feedback from the community', `${myWoreda(by)}: ${text.trim().slice(0, 90)}`, ''); S.log(by, 'Wrote down community feedback', '')
+  const m = { ...plain, ...more }, said = text.trim().slice(0, 300), s = m.session ? S.find(m.session) : undefined
+  if (m.session && s?.officer !== by.id) return 'Choose one of your own sessions.'
+  if (s) m.site = s.site
+  S.desk.voices.push({ ...m, id: 'V-' + ++S.desk.n, woreda: myWoreda(by), by: by.id, kind, way, text: said, at: t(), answer: '', answeredAt: null, toldAt: null, story: [{ by: by.id, kind: 'written', text: said, at: t() }] })
+  S.notifyRole('coordinator', 'Feedback from the community', `${myWoreda(by)}: ${said.slice(0, 90)}`, ''); S.log(by, 'Wrote down community feedback', '')
 })
-export const answerVoice = (by: S.Person, id: string, text: string) => change(() => {
+export interface Promise1 { text: string; owner: string; due: Date }
+export const answerVoice = (by: S.Person, id: string, text: string, promise?: Promise1, keep = false) => change(() => {
   const v = S.desk.voices.find((x) => x.id === id)
   if (!S.may(by, 'answer') || !v) return 'Only the project coordinator can answer.'
   if (v.answeredAt) return 'This is already answered.'
   if (text.trim().length < 8) return 'Write an answer the mobilizer can read out.'
   if (hasContact(text)) return NO_CONTACT
-  v.answer = text.trim().slice(0, 300); v.answeredAt = t(); S.notify(v.by, 'Answer for the community', v.answer, ''); S.log(by, 'Answered community feedback', '')
+  if (promise) { const no = badAction(promise.text, promise.owner, promise.due); if (no) return no }
+  v.answer = text.trim().slice(0, 300); v.answeredAt = t(); v.story.push({ by: by.id, kind: 'answered', text: v.answer, at: t() })
+  if (promise) pushAction(by, promise.text, promise.owner, promise.due, v.id)
+  if (keep) S.desk.book.push({ id: 'B-' + ++S.desk.n, topic: v.topic, q: v.text, a: v.answer, from: 'Our team', url: '', first: '' })
+  S.notify(v.by, 'Answer for the community', v.answer, ''); S.log(by, 'Answered community feedback', '')
 })
-export const tellVoice = (by: S.Person, id: string) => change(() => {
+/** The answer reached the people who asked. When it did not help them, the question goes back to the coordinator. */
+export const tellVoice = (by: S.Person, id: string, enough = true, words = '') => change(() => {
   const v = S.desk.voices.find((x) => x.id === id)
   if (!v || v.by !== by.id || !v.answeredAt || v.toldAt) return 'There is no answer to pass on.'
-  v.toldAt = t(); S.log(by, 'Told the community the answer', '')
+  if (hasContact(words)) return NO_CONTACT
+  if (!enough && words.trim().length < 8) return 'Write what they still want to know.'
+  if (enough) { v.toldAt = t(); v.story.push({ by: by.id, kind: 'told', text: words.trim() || 'Told in the next session', at: t() }); S.log(by, 'Told the community the answer', ''); return }
+  v.answer = ''; v.answeredAt = null; v.at = t(); v.story.push({ by: by.id, kind: 'again', text: words.trim().slice(0, 300), at: t() })
+  S.notifyRole('coordinator', 'The answer was not enough', `${v.woreda}: ${words.trim().slice(0, 90)}`, ''); S.log(by, 'Asked for a better answer', '')
 })
+/** Earlier questions and prepared answers about the same subject. */
+export const likeVoice = (v: Voice) => ({ book: S.desk.book.filter((b) => b.topic === v.topic), before: S.desk.voices.filter((x) => x.id !== v.id && x.topic === v.topic && x.answeredAt) })
+export const answerBy = (v: { at: string }) => iso(S.addDays(when(v.at), LIMIT.answer))
 export const voiceState = (v: { at: string; answeredAt: string | null; toldAt: string | null }) => v.toldAt ? 'closed' : v.answeredAt ? 'tell' : daysBetween(when(v.at), now()) > LIMIT.answer ? 'late' : 'open'
 export const monthOf = (p: S.Person) => {
   const l = S.db.sessions.filter((s) => s.officer === p.id), held = l.filter((s) => s.record?.held), vs = S.desk.voices.filter((v) => v.by === p.id), g = S.desk.groups.filter((x) => x.woreda === myWoreda(p))
@@ -128,13 +148,119 @@ export function beforeSending(): Point[] {
     { ok: !money.length, text: money.length ? `${money.length} budget ${money.length === 1 ? 'line needs' : 'lines need'} a reason` : 'The budget is explained', who: S.ROLE.finance },
   ]
 }
-export interface Matter { title: string; text: string; page: string; id?: string; link: string; hot: boolean }
-export function matters(): Matter[] {
-  const r = S.report(), late = S.desk.voices.filter((v) => voiceState(v) === 'late'), miss = S.db.sessions.filter((s) => S.statusOf(s) === 'missing'), off = progress().filter((p) => p.off), money = budget().filter((b) => b.off), out: Matter[] = []
-  if (r?.status === 'sent') out.push({ title: `Sign report version ${r.version}`, text: `Sent by ${S.personName(r.madeBy)}. The partner expects it on ${S.long(S.partner().deadline)}.`, page: 'report', link: 'Read and decide', hot: true })
-  if (late.length) out.push({ title: `${late.length} ${late.length === 1 ? 'community message has' : 'community messages have'} waited too long`, text: `${late[0].woreda}: ${late[0].text}`, page: 'voices', link: 'See the message', hot: true })
-  if (miss.length) out.push({ title: `${miss.length} ${miss.length === 1 ? 'session has' : 'sessions have'} no update`, text: miss.map((s) => `${S.titleOf(s)}, ${S.placeOf(s)}, with ${S.personName(s.officer).replace(/\.$/, '')}`).join('. ') + '.', page: 'talk', id: miss[0].id, link: 'Ask about it', hot: true })
-  if (off.length) out.push({ title: `${off.length} ${off.length === 1 ? 'target is' : 'targets are'} more than ${LIMIT.off}% away`, text: off.map((p) => `${S.INDICATORS.find((i) => i.id === p.id)!.session} ${Math.round(p.pct!)}%`).join(', ') + '.', page: 'targets', link: 'See the targets', hot: false })
-  if (money.length) out.push({ title: `${money.length} budget ${money.length === 1 ? 'line is' : 'lines are'} off the plan`, text: money.map((b) => `${b.name} ${Math.round(b.pct)}% spent${b.why ? `: ${b.why}` : ', no reason written yet'}`).join('. ') + '.', page: 'money', link: 'See the budget', hot: false })
-  return out
+
+// ---- agreed actions: what, who, by when. Any desk that checks something can write one, the owner closes it.
+const badAction = (text: string, owner: string, due: Date) => text.trim().length < 8 ? 'Write what must be done.' : hasContact(text) ? NO_CONTACT : !S.everyone().some((p) => p.id === owner && p.active) ? 'Choose who will do it.' : isNaN(+due) || daysBetween(now(), due) < 0 ? 'Choose a day from today on.' : null
+const pushAction = (by: S.Person, text: string, owner: string, due: Date, from: string) => {
+  S.desk.actions.push({ id: 'A-' + ++S.desk.n, text: text.trim().slice(0, 200), owner, due: iso(due), by: by.id, at: t(), doneAt: null, from }); S.log(by, `Agreed an action with ${S.personName(owner)}`, '')
+  if (owner !== by.id) S.notify(owner, 'Something was agreed with you', `${text.trim()}. Until ${S.short(due)}.`, '')
+}
+const PLANNERS: S.Role[] = ['coordinator', 'reviewer', 'director']
+export const canAgree = (p: S.Person) => p.active && PLANNERS.includes(p.role)
+export const addAction = (by: S.Person, text: string, owner: string, due: Date) => change(() => { if (!canAgree(by)) return 'Your work does not include agreeing actions.'; const no = badAction(text, owner, due); if (no) return no; pushAction(by, text, owner, due, '') })
+export const closeAction = (by: S.Person, id: string) => change(() => {
+  const a = S.desk.actions.find((x) => x.id === id)
+  if (!a || a.doneAt || a.owner !== by.id) return 'Only the person who agreed to it can close it.'
+  a.doneAt = t(); S.log(by, 'Finished an agreed action', ''); if (a.by !== by.id) S.notify(a.by, 'An action is finished', a.text, '')
+})
+export const actionLate = (a: { due: string; doneAt: string | null }) => !a.doneAt && daysBetween(when(a.due), now()) > 0
+
+// ---- places: may a mobilizer travel there
+export const siteOf = (woreda: string, site: number | null) => S.desk.sites.find((x) => x.woreda === woreda && x.site === site)
+export const siteOld = (x: { at: string }) => daysBetween(when(x.at), now()) > LIMIT.site
+export const setSite = (by: S.Person, woreda: string, site: number, state: Gate, note: string) => change(() => {
+  if (!S.may(by, 'plan')) return 'Only the project coordinator can change this.'
+  if (!(Number.isInteger(site) && site >= 1 && site <= 99)) return 'Write the site as a number.'
+  if (state !== 'open' && note.trim().length < 5) return 'Write what the mobilizer must know.'
+  if (hasContact(note)) return NO_CONTACT
+  const old = siteOf(woreda, site), moved = old?.state !== state || old?.note !== note.trim(), x = { id: `${woreda} ${site}`, woreda, site, state, note: note.trim().slice(0, 200), at: t(), by: by.id }
+  if (old) Object.assign(old, x); else S.desk.sites.push(x)
+  S.log(by, `Checked ${woreda}, site ${site}`, '')
+  if (moved) S.db.people.filter((p) => p.role === 'officer' && p.active && myWoreda(p) === woreda).forEach((p) => S.notify(p.id, state === 'closed' ? 'Do not travel there now' : 'News about a place', `${woreda}, site ${site}. ${x.note}`.trim(), ''))
+})
+
+// ---- before a visit, counting by touch, own notes
+export const PREP = ['The place is open and people know the day', 'Attendance sheet and pen are packed', 'I know how to open the talk and ask if people agree to be counted', 'I know who to call when somebody tells about harm', 'I bring the answers they are waiting for']
+export const tick = (by: S.Person, key: string, item: string) => change(() => { if (!S.may(by, 'record')) return 'This list belongs to the community mobilizer.'; const l = S.desk.prep[key] ?? []; S.desk.prep[key] = l.includes(item) ? l.filter((x) => x !== item) : [...l, item] })
+export const noTally: Tally = { session: '', women: 0, girls: 0, men: 0, boys: 0 }
+export const tallyOf = (p: S.Person) => S.desk.tally[p.id] ?? noTally
+export const tallySum = (x: Tally) => x.women + x.girls + x.men + x.boys
+export const count = (by: S.Person, k: 'women' | 'girls' | 'men' | 'boys', n: number) => change(() => { if (!S.may(by, 'record')) return 'Only a community mobilizer counts people.'; const x = { ...tallyOf(by) }; x[k] = Math.max(0, Math.min(2000, x[k] + n)); S.desk.tally[by.id] = x })
+export const clearTally = (by: S.Person, session = '') => change(() => { S.desk.tally[by.id] = { ...noTally, session } })
+export const tallyFor = (by: S.Person, session: string) => change(() => { S.desk.tally[by.id] = { ...tallyOf(by), session } })
+export const notesOf = (p: S.Person) => S.desk.notes[p.id] ?? []
+export const addNote = (by: S.Person, text: string) => change(() => { if (text.trim().length < 2) return 'Write something first.'; if (hasContact(text)) return NO_CONTACT; S.desk.notes[by.id] = [...notesOf(by), { text: text.trim().slice(0, 140), done: false }] })
+export const tickNote = (by: S.Person, i: number) => change(() => { const l = notesOf(by).map((n, k) => (k === i ? { ...n, done: !n.done } : n)); S.desk.notes[by.id] = l })
+export const clearNotes = (by: S.Person) => change(() => { S.desk.notes[by.id] = notesOf(by).filter((n) => !n.done) })
+
+// ---- quality of the numbers, for each woreda
+export function quality(w: string) {
+  const l = S.db.sessions.filter((s) => s.woreda === w), due = l.filter((s) => s.record || daysBetween(when(s.due), now()) > 0), sent = l.filter((s) => s.record), held = sent.filter((s) => s.record!.held), re = S.desk.recounts.filter((r) => S.find(r.session)?.woreda === w)
+  return { due: due.length, sent: sent.length, held: held.length, recounts: re.length, onTime: due.filter((s) => s.firstSaved && daysBetween(when(s.firstSaved), when(s.due)) >= 0).length, back: sent.filter((s) => s.story.some((x) => x.kind === 'question')).length, split: held.filter((s) => s.record!.women != null).length, match: re.filter((r) => r.found === r.reported).length }
+}
+// ---- money: where the line ends when spending goes on like this, and what is left for the days that remain
+export const daysOver = () => Math.max(0, daysBetween(now(), when(S.db.to)))
+export const forecast = (b: { spent: number; plan: number }) => { const g = timeGone() / 100, end = g ? b.spent / g : b.spent; return { left: b.plan - b.spent, end, over: end - b.plan } }
+export const costAge = (id: string) => daysBetween(when(S.find(id)!.day), now())
+export const costBy = () => S.INDICATORS.map((i) => { const l = S.desk.costs.filter((c) => { const s = S.find(c.session); return s?.indicator === i.id && s.approvedAt && s.record!.held }), sum = l.reduce((n, c) => n + c.amount, 0), people = l.reduce((n, c) => n + S.find(c.session)!.record!.total, 0); return { id: i.id, n: l.length, sum, people, each: people ? sum / people : 0, session: l.length ? sum / l.length : 0 } })
+
+// ---- ask the person who holds something back
+export const nudge = (by: S.Person, role: S.Role, what: string) => change(() => { if (!['reporting', 'director'].includes(by.role)) return 'Your work does not include this.'; const to = S.everyone().filter((p) => p.role === role && p.active); if (!to.length) return 'Nobody has this work now.'; to.forEach((p) => S.notify(p.id, 'The report waits for this', what, '')); S.log(by, `Asked the ${S.ROLE[role]} about the report`, '') })
+
+// ---- languages: words a native speaker has written
+export const setWord = (by: S.Person, en: string, word: string) => change(() => { if (!S.may(by, 'people')) return 'Only the IT administrator can change this list.'; if (word.trim()) S.desk.words[en] = word.trim().slice(0, 120); else delete S.desk.words[en] })
+
+// ---- what each person must do, the most urgent first. The first page of every desk is made of this list.
+export type When = 'late' | 'today' | 'soon'
+export interface Task { title: string; why: string; when: When; page: string; id?: string; link: string }
+const one = (n: number, a: string, b: string) => (n === 1 ? a : b.replace('{0}', String(n)))
+const what = (s: S.Session) => `${S.titleOf(s)}, ${S.placeOf(s)}`
+export function tasksOf(p: S.Person): Task[] {
+  const out: Task[] = [], add = (when: When, title: string, why: string, page: string, link: string, id?: string) => out.push({ title, why, when, page, id, link }), all = S.db.sessions, st = S.statusOf, r = S.report()
+  for (const a of S.desk.actions.filter((x) => x.owner === p.id && !x.doneAt)) add(actionLate(a) ? 'late' : 'soon', a.text, `Agreed with ${S.personName(a.by)}, until ${S.short(a.due)}`, 'actions', 'Open it')
+  if (p.role === 'officer') {
+    const w = myWoreda(p), mine = all.filter((s) => s.officer === p.id && !S.db.phone[s.id])
+    for (const s of mine.filter((x) => st(x) === 'missing')) add('late', 'Send the numbers of your session', `${what(s)}. It was due ${S.short(s.due)}`, 'my', 'Write the numbers', s.id)
+    for (const s of mine.filter((x) => st(x) === 'returned')) add('today', 'Answer a question about your numbers', what(s), 'my', 'Read the question', s.id)
+    const tell = S.desk.voices.filter((v) => v.by === p.id && voiceState(v) === 'tell'); if (tell.length) add('today', one(tell.length, 'Bring 1 answer back to the people', 'Bring {0} answers back to the people'), `They asked: ${tell[0].text}`, 'voices', 'Read the answer', tell[0].id)
+    for (const g of S.desk.groups.filter((x) => x.woreda === w).sort((a, b) => ((a.next ?? '9') < (b.next ?? '9') ? -1 : 1))) { const n = g.next ? daysBetween(now(), when(g.next)) : null; if (n !== null && n >= 0 && n <= 3) add(n === 0 ? 'today' : 'soon', `Get ready to meet: ${g.name}`, `${w}, on ${S.short(g.next!)}`, 'groups', 'Get ready', g.id); else if (groupLate(g) && !(n !== null && n >= 0)) add('soon', `Plan a visit: ${g.name}`, `Not met in the last ${LIMIT.group} days`, 'groups', 'Open the group', g.id) }
+    if (!S.desk.months[p.id]) add('soon', 'Send your activity report', 'The numbers are already filled in', 'month', 'Write two sentences')
+  }
+  if (p.role === 'coordinator') {
+    for (const v of [...S.desk.voices].filter((x) => !x.answeredAt).sort((a, b) => (a.at < b.at ? -1 : 1))) add(voiceState(v) === 'late' ? 'late' : v.soon ? 'today' : 'soon', `Answer the people in ${v.woreda}`, v.text, 'voices', 'Read and answer', v.id)
+    for (const s of all.filter((x) => st(x) === 'missing')) add('late', `Ask ${S.personName(s.officer)} for the missing numbers`, `${what(s)}. It was due ${S.short(s.due)}`, 'field', 'Open the session', s.id)
+    const m = S.db.people.filter((x) => x.role === 'officer' && x.active && !S.desk.months[x.id]); if (m.length) add('soon', one(m.length, '1 activity report is not here yet', '{0} activity reports are not here yet'), m.map((x) => x.name.replace(/\.$/, '')).join(', '), 'team', 'See the team')
+    const old = S.desk.sites.filter(siteOld); if (old.length) add('soon', 'Check if a place is still open', old.map((x) => `${x.woreda}, site ${x.site}`).join('. '), 'places', 'Check the places')
+  }
+  if (p.role === 'reviewer') {
+    for (const s of all.filter((x) => st(x) === 'review').sort((a, b) => (a.receivedAt! < b.receivedAt! ? -1 : 1))) { const u = S.usual(s), odd = s.record!.held && u.length > 1 && S.isOdd(s.record!.total, u), n = daysBetween(when(s.receivedAt!), now()); add(n >= 2 ? 'late' : 'today', odd ? `${s.record!.total} people looks unusual, check it` : `Check the number, ${s.record!.total} people`, what(s), 'review', 'Check it', s.id) }
+    const off = progress().filter((x) => x.off && !x.why); if (off.length) add('today', one(off.length, '1 target needs a reason', '{0} targets need a reason'), 'The partner will ask why', 'targets', 'Write the reason')
+    if (nextSheet()) add('soon', 'Compare the next paper sheet', what(nextSheet()!), 'recount', 'Count the sheet')
+  }
+  if (p.role === 'finance') {
+    for (const b of budget().filter((x) => x.off && !x.why)) add('today', `Write why ${b.name} is off the plan`, `${Math.round(b.pct)}% is spent, ${Math.round(timeGone())}% of the time has passed`, 'money', 'Write the reason', b.id)
+    for (const c of S.desk.costs.filter((x) => !x.paper)) { const s = S.find(c.session)!; add(costAge(c.session) > 7 ? 'late' : 'soon', `Receipts are missing, ${birr(c.amount)} birr`, `${what(s)}, with ${S.personName(s.officer)}`, 'costs', 'Open the payment', c.session) }
+  }
+  if (p.role === 'reporting') {
+    const n = S.daysLeft(), hurry: When = n < 0 ? 'late' : n <= 10 ? 'today' : 'soon'
+    if (!r) add(hurry, 'Make the first draft of the report', `The partner expects it on ${S.short(S.partner().deadline)}`, 'report', 'Make the draft')
+    else if (S.stale() && r.status !== 'sent') add('today', 'Make a new draft, the numbers changed', `Version ${r.version} is out of date`, 'report', 'Open the report')
+    else if (r.status === 'returned') add('today', 'The director sent the report back', r.comment, 'report', 'Read why')
+    else if (r.status === 'draft') add(hurry, 'Finish the report and send it to the director', `The partner expects it on ${S.short(S.partner().deadline)}`, 'report', 'Open the report')
+    else if (r.status === 'approved') add('today', 'Share the report with the partner', `Version ${r.version} is approved`, 'report', 'Open the report')
+    const hold = beforeSending().filter((x) => !x.ok); if (hold.length && r?.status !== 'shared') add('soon', one(hold.length, '1 thing is missing for a full report', '{0} things are missing for a full report'), hold[0].text, 'missing', 'See who has it')
+  }
+  if (p.role === 'director') {
+    if (r?.status === 'sent') add('today', `Sign report version ${r.version}`, `Sent by ${S.personName(r.madeBy)}`, 'report', 'Read and decide')
+    const late = S.desk.voices.filter((v) => voiceState(v) === 'late'); if (late.length) add('late', one(late.length, '1 community question waits too long', '{0} community questions wait too long'), late[0].text, 'voices', 'See the questions', late[0].id)
+    const miss = all.filter((s) => st(s) === 'missing'); if (miss.length) add('today', one(miss.length, '1 session has no numbers', '{0} sessions have no numbers'), `${what(miss[0])}, with ${S.personName(miss[0].officer)}`, 'talk', 'Ask about it', miss[0].id)
+    const act = S.desk.actions.filter(actionLate); if (act.length) add('soon', one(act.length, '1 agreed action is late', '{0} agreed actions are late'), act[0].text, 'actions', 'See the actions')
+    const off = progress().filter((x) => x.off); if (off.length) add('soon', one(off.length, '1 target is not close to the plan', '{0} targets are not close to the plan'), off.map((x) => `${S.INDICATORS.find((i) => i.id === x.id)!.session} ${Math.round(x.pct!)}%`).join(', '), 'targets', 'See the targets')
+    const money = budget().filter((b) => b.off); if (money.length) add('soon', one(money.length, '1 budget line is off the plan', '{0} budget lines are off the plan'), money.map((b) => `${b.name} ${Math.round(b.pct)}%${b.why ? `: ${b.why}` : ''}`).join(', '), 'money', 'See the budget')
+  }
+  if (p.role === 'admin') {
+    const open = LATER.filter((x) => !S.desk.ready[x]); if (open.length) add('today', one(open.length, '1 thing to agree before real use', '{0} things to agree before real use'), open[0], 'safe', 'Open the list')
+    const ask = S.everyone().filter((x) => x.active && x.id !== p.id && !S.desk.kept[x.id]).length; if (ask) add('soon', one(ask, 'Check if 1 person still needs access', 'Check if {0} people still need access'), 'Do this once in every period', 'people', 'Open the people')
+  }
+  const rank = { late: 0, today: 1, soon: 2 }; return out.map((x, i) => [x, i] as const).sort(([a, i], [b, j]) => rank[a.when] - rank[b.when] || i - j).map(([x]) => x)
 }

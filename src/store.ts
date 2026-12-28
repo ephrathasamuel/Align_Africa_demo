@@ -168,14 +168,14 @@ export const report = () => db.reports.at(-1) ?? null
 export const partner = () => db.partners[0]
 export const daysLeft = () => daysBetween(now(), when(partner().deadline))
 export const describe = (r: Rec) => r.held ? `${r.total} people${r.women == null ? '' : `, ${r.women} women and girls`}, on ${short(r.date)}` : 'not held'
-export const noticesOf = (p: Person) => db.notices.filter((n) => n.to === p.id).sort((a, b) => (a.at < b.at ? 1 : -1))
+export const noticesOf = (p: Person): Notice[] => [...db.notices, ...desk.alerts].filter((n) => n.to === p.id).sort((a, b) => (a.at < b.at ? 1 : -1))
 
 const t = () => iso(now())
-export const notify = (to: string, title: string, text: string, ref: string) => { db.notices.push({ to, title, text, ref, at: t(), seen: false }) }
+export const notify = (to: string, title: string, text: string, ref: string) => { (desk.staff.some((x) => x.id === to) ? desk.alerts : db.notices).push({ to, title, text, ref, at: t(), seen: false }) }
 export const notifyRole = (role: Role, title: string, text: string, ref: string) => db.people.filter((p) => p.role === role && p.active).forEach((p) => notify(p.id, title, text, ref))
 export const log = (p: Person, text: string, ref: string) => { (desk.staff.some((x) => x.id === p.id) ? desk.log : db.log).push({ by: p.id, text, ref, at: t() }) }
 const line = (s: Session, by: string, kind: string, text: string) => { s.story.push({ by, kind, text, at: t() }) }
-export const seeNotices = (p: Person) => { if (db.notices.some((n) => n.to === p.id && !n.seen)) change(() => { db.notices.forEach((n) => { if (n.to === p.id) n.seen = true }) }) }
+export const seeNotices = (p: Person) => { if (noticesOf(p).some((n) => !n.seen)) change(() => { [...db.notices, ...desk.alerts].forEach((n) => { if (n.to === p.id) n.seen = true }) }) }
 
 // ---- field officer
 /** Contact details of a person must never travel in a note. */
@@ -222,6 +222,7 @@ export const plan = (by: Person, v: { indicator: string; woreda: string; site: n
   if (!o) return 'Choose an active community mobilizer.'
   if (isNaN(+v.day) || isNaN(+v.due)) return 'Choose both days.'
   if (!(Number.isInteger(v.site) && v.site >= 1 && v.site <= 99)) return 'Write the site as a number.'
+  if (desk.sites.some((x) => x.woreda === v.woreda && x.site === v.site && x.state === 'closed')) return 'This place is closed now. Open it on the page Places first, or choose another site.'
   if (daysBetween(v.day, v.due) < 0) return 'The update cannot be due before the session.'
   if (daysBetween(when(db.from), v.day) < 0 || daysBetween(v.day, when(db.to)) < 0) return `Choose a day inside the reporting period, until ${short(db.to)}.`
   if (daysBetween(now(), v.due) < 0) return 'The due date has already passed.'

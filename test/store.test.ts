@@ -84,3 +84,36 @@ test('activity report and groups', () => {
   const h = who('hawa'); expect(T.monthOf(h)).toMatchObject({ planned: 4, held: 3, people: 83, women: 47 }); expect(T.sendMonth(h, 'short')).toBeTruthy(); expect(T.sendMonth(h, 'All went well in Dubti this month.')).toBeNull(); expect(T.remindMonth(who('mahlet'), 'hawa')).toBeTruthy(); expect(T.remindMonth(who('mahlet'), 'ali')).toBeNull()
   expect(T.meet(h, 'g7', '')).toBeTruthy(); expect(T.meet(h, 'g1', '2020-01-01')).toBeTruthy(); expect(T.meet(h, 'g1', '')).toBeNull(); expect(T.groupLate(S.desk.groups[0])).toBe(false)
 })
+
+// ---- the tools added to the desks
+const day = (n: number) => S.addDays(NOW, n)
+test('every question says who asked, where and what about, and older questions obey the new rules', () => {
+  for (const v of S.desk.voices) { expect(T.TOPICS).toContain(v.topic); expect(T.GROUPS).toContain(v.group); expect(T.SHARES).toContain(v.share); if (v.session) { const s = S.find(v.session)!; expect([s.woreda, s.site, s.officer]).toEqual([v.woreda, v.site, v.by]); expect(v.at >= s.day).toBe(true); expect(v.way).toBe('In a session') } else expect(v.way).not.toBe('In a session'); expect(v.site == null || !!T.siteOf(v.woreda, v.site)).toBe(true) }
+  for (const b of S.desk.book) expect(T.TOPICS).toContain(b.topic)
+  for (const a of S.desk.actions) { expect(S.everyone().some((p) => p.id === a.owner)).toBe(true); if (a.from) expect(S.desk.voices.some((v) => v.id === a.from && v.answeredAt)).toBe(true) }
+  for (const s of S.db.sessions) expect(T.siteOf(s.woreda, s.site)?.state).not.toBe('closed')
+})
+test('an answer that does not help goes back, a promise becomes an action', () => {
+  const m = who('mahlet'), k = who('kedija'), h = who('hawa')
+  expect(T.addVoice(h, 'Question', 'In a session', 'When is the next dialogue?', false, { session: 'S-10' })).toMatch(/your own/)
+  expect(T.answerVoice(m, 'V-6', 'No religious text asks for it.', { text: 'Bring a leader', owner: 'nobody', due: day(3) })).toBeTruthy(); expect(S.desk.voices.find((v) => v.id === 'V-6')!.answeredAt).toBeNull()
+  expect(T.answerVoice(m, 'V-6', 'No religious text asks for it.', { text: 'Invite a religious leader to the next dialogue', owner: 'kedija', due: day(3) }, true)).toBeNull()
+  expect(S.desk.actions.at(-1)).toMatchObject({ owner: 'kedija', from: 'V-6' }); expect(S.desk.book.at(-1)!.a).toBe('No religious text asks for it.')
+  expect(T.tellVoice(k, 'V-6', false, '')).toBeTruthy(); expect(T.tellVoice(k, 'V-6', false, 'They want to hear it from a leader.')).toBeNull(); const v = S.desk.voices.find((x) => x.id === 'V-6')!; expect(T.voiceState(v)).toBe('open'); expect(v.story.map((x) => x.kind)).toEqual(['written', 'answered', 'again'])
+  const id = S.desk.actions.at(-1)!.id; expect(T.closeAction(m, id)).toBeTruthy(); expect(T.closeAction(k, id)).toBeNull(); expect(T.addAction(h, 'A long enough text', 'ali', day(1))).toBeTruthy(); expect(T.addAction(m, 'A long enough text', 'ali', day(-1))).toBeTruthy()
+})
+test('nobody plans a session in a closed place', () => {
+  const m = who('mahlet'), v = { indicator: '1.1', woreda: 'Dubti', site: 2, officer: 'hawa', day: day(1), due: day(3) }
+  expect(T.setSite(who('hawa'), 'Dubti', 2, 'closed', 'The road is cut')).toBeTruthy(); expect(T.setSite(m, 'Dubti', 2, 'closed', '')).toBeTruthy(); expect(T.setSite(m, 'Dubti', 2, 'closed', 'The road is cut')).toBeNull(); expect(S.plan(m, v)).toMatch(/closed/); expect(S.noticesOf(who('hawa')).some((n) => n.title.startsWith('Do not travel'))).toBe(true)
+  expect(T.setSite(m, 'Dubti', 2, 'open', '')).toBeNull(); expect(S.plan(m, v)).toBeNull()
+})
+test('counting by touch never goes below zero and belongs to mobilizers', () => {
+  const h = who('hawa'); T.count(h, 'women', 1); T.count(h, 'girls', 1); T.count(h, 'men', 1); T.count(h, 'men', -1); T.count(h, 'men', -1); expect(T.tallySum(T.tallyOf(h))).toBe(2); expect(T.count(who('sara'), 'men', 1)).toBeTruthy(); T.clearTally(h); expect(T.tallySum(T.tallyOf(h))).toBe(0)
+})
+test('every desk starts with work that is really open, and it leaves the list when done', () => {
+  for (const p of S.everyone()) { const l = T.tasksOf(p); expect(l.length).toBeGreaterThan(0); expect(l.map((x) => x.when)).toEqual([...l.map((x) => x.when)].sort((a, b) => ['late', 'today', 'soon'].indexOf(a) - ['late', 'today', 'soon'].indexOf(b))) }
+  const h = who('hawa'); expect(T.tasksOf(h)[0]).toMatchObject({ page: 'my', id: 'S-12', when: 'late' }); expect(S.save(h, 'S-12', rec())).toBeNull(); expect(T.tasksOf(h).some((x) => x.id === 'S-12')).toBe(false); expect(T.tasksOf(who('dawit')).some((x) => x.id === 'S-12')).toBe(true)
+})
+test('alerts for the finance desk stay out of the shared record', () => {
+  expect(T.nudge(who('sara'), 'finance', '2 budget lines need a reason')).toBeNull(); expect(S.db.notices.some((n) => n.to === 'selam')).toBe(false); expect(S.noticesOf(fin()).length).toBe(1); S.seeNotices(fin()); expect(S.noticesOf(fin())[0].seen).toBe(true); expect(T.setWord(who('dawit'), 'Yes', 'x')).toBeTruthy()
+})

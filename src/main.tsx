@@ -1,49 +1,76 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as S from './store'
-import { Landing, Enter, Mark, homeOf } from './landing'
+import { Landing, Enter, homeOf } from './landing'
 import { Overview, Sessions, Mine, Plan } from './field'
-import { Groups, Voices, Month, Targets, Recounts, Money, Costs, Today } from './roles'
-import { standAt, standsIn } from './ground'
+import { Groups, Month, Targets, Recounts, Money, Costs } from './roles'
+import { Voices, Answers, Actions, Places, Team } from './community'
+import { Home, Help, Find, Count, Quality, CostPage, Missing, Words, Copy, type Tool } from './desks'
 import * as T from './tools'
 import { Review, ReportPage, Partners, Pilot, Access, Safeguarding, Log, TalkPage } from './office'
-import { useStore, useHash, parts, url, go, ThemeButton, Icon, Toast, Wait, Dialog, amharicOn, tr, toast } from './ui'
+import { useStore, useHash, parts, url, go, ThemeButton, Icon, Toast, Wait, Dialog, tr, time, lang, setLang, chosen, LANGS } from './ui'
 import './index.css'
 
-type Page = { id: string; name: string; who: S.Role[]; n?: (p: S.Person) => number; show: (p: { me: S.Person; id: string }) => React.ReactNode }
+// Every page: its name, what it is for in one line, who has it. `less` pages stand lower in the list, they are not for every day.
+type Page = Tool & { who: S.Role[]; less?: boolean; show: (p: { me: S.Person; id: string }) => React.ReactNode }
+const ALL: S.Role[] = ['officer', 'coordinator', 'reviewer', 'finance', 'reporting', 'director', 'admin']
 const PAGES: Page[] = [
-  { id: 'my', name: 'Sessions', who: ['officer'], n: (p) => S.db.sessions.filter((s) => s.officer === p.id && ['missing', 'returned'].includes(S.statusOf(s))).length, show: Mine },
-  { id: 'groups', name: 'Groups', who: ['officer'], show: Groups },
-  { id: 'today', name: 'Today', who: ['director'], show: Today },
-  { id: 'review', name: 'Review', who: ['reviewer'], n: () => S.countOf('review'), show: Review },
-  { id: 'recount', name: 'Paper check', who: ['reviewer'], show: Recounts },
-  { id: 'field', name: 'Overview', who: ['coordinator'], show: Overview },
-  { id: 'plan', name: 'Work plan', who: ['coordinator'], show: Plan },
-  { id: 'money', name: 'Budget', who: ['finance'], show: Money },
-  { id: 'costs', name: 'Payments', who: ['finance'], n: () => S.desk.costs.filter((c) => !c.paper).length, show: Costs },
-  { id: 'report', name: 'Report', who: ['reporting', 'director', 'reviewer'], n: (p) => Number(p.role === 'director' && S.report()?.status === 'sent') + Number(p.role === 'reporting' && ['returned', 'approved'].includes(S.report()?.status ?? '')), show: ReportPage },
-  { id: 'targets', name: 'Targets', who: ['reviewer', 'reporting', 'director'], show: Targets },
-  { id: 'money', name: 'Budget', who: ['director'], show: Money },
-  { id: 'voices', name: 'Community', who: ['officer', 'coordinator', 'director'], n: (p) => S.desk.voices.filter((v) => (p.role === 'officer' ? v.by === p.id && T.voiceState(v) === 'tell' : p.role === 'coordinator' && !v.answeredAt)).length, show: Voices },
-  { id: 'month', name: 'My report', who: ['officer'], n: (p) => Number(!S.desk.months[p.id]), show: Month },
-  { id: 'sessions', name: 'Sessions', who: ['coordinator', 'reviewer', 'reporting'], show: Sessions },
-  { id: 'partners', name: 'Partners', who: ['coordinator', 'reporting'], show: Partners },
-  { id: 'pilot', name: 'Pilot', who: ['director'], show: Pilot },
-  { id: 'people', name: 'People', who: ['admin'], show: Access },
-  { id: 'safe', name: 'Safeguarding', who: ['admin'], show: Safeguarding },
-  { id: 'log', name: 'Activity', who: ['admin', 'director'], show: Log },
-  { id: 'talk', name: 'Talk', who: ['officer', 'coordinator', 'reviewer', 'finance', 'reporting', 'director', 'admin'], n: S.unreadTalk, show: TalkPage },
+  { id: 'my', name: 'My sessions', about: 'Write how many people came', who: ['officer'], n: (p) => S.db.sessions.filter((s) => s.officer === p.id && ['missing', 'returned'].includes(S.statusOf(s))).length, show: Mine },
+  { id: 'count', name: 'Count people', about: 'Touch once for each person', who: ['officer'], show: Count },
+  { id: 'review', name: 'Check numbers', about: 'Approve a number or ask about it', who: ['reviewer'], n: () => S.countOf('review'), show: Review },
+  { id: 'money', name: 'Budget', about: 'What is spent, what is left', who: ['finance'], n: () => T.budget().filter((b) => b.off && !b.why).length, show: Money },
+  { id: 'costs', name: 'Payments', about: 'Collect receipts and close payments', who: ['finance'], n: () => S.desk.costs.filter((c) => !c.paper).length, show: Costs },
+  { id: 'cost', name: 'What it costs', about: 'Cost of one session and one person', who: ['finance'], show: CostPage },
+  { id: 'report', name: 'Partner report', about: 'Write, check, sign and share it', who: ['reporting', 'director'], n: (p) => Number(p.role === 'director' && S.report()?.status === 'sent') + Number(p.role === 'reporting' && ['returned', 'approved'].includes(S.report()?.status ?? '')), show: ReportPage },
+  { id: 'missing', name: 'What is missing', about: 'See who holds something, and ask', who: ['reporting'], n: () => T.beforeSending().filter((x) => !x.ok).length, show: Missing },
+  { id: 'field', name: 'Sessions', about: 'See where each session stands', who: ['coordinator'], n: () => S.countOf('missing') + S.countOf('returned'), show: Overview },
+  { id: 'voices', name: 'Questions', about: 'What people ask, and the answers', who: ['officer', 'coordinator', 'director'], n: (p) => S.desk.voices.filter((v) => (p.role === 'officer' ? v.by === p.id && T.voiceState(v) === 'tell' : p.role === 'coordinator' && !v.answeredAt)).length, show: Voices },
+  { id: 'recount', name: 'Paper check', about: 'Compare a number with the paper sheet', who: ['reviewer'], show: Recounts },
+  { id: 'team', name: 'Your team', about: 'What each mobilizer still has to do', who: ['coordinator'], show: Team },
+  { id: 'plan', name: 'Work plan', about: 'Plan sessions and see the visits', who: ['coordinator'], show: Plan },
+  { id: 'groups', name: 'Groups', about: 'Get ready for a visit, agree the next one', who: ['officer'], show: Groups },
+  { id: 'targets', name: 'Targets', about: 'How many people we hoped to reach', who: ['reviewer', 'reporting', 'director'], show: Targets },
+  { id: 'money', name: 'Budget', about: 'What is spent, what is left', who: ['director'], show: Money },
+  { id: 'quality', name: 'Quality', about: 'Where the numbers are weak, and why', who: ['reviewer'], show: Quality },
+  { id: 'people', name: 'People', about: 'Who may come in, and who may not', who: ['admin'], show: Access },
+  { id: 'safe', name: 'Before real use', about: 'Rules that must be agreed first', who: ['admin'], show: Safeguarding },
+  { id: 'words', name: 'Languages', about: 'Write the Afar words with a native speaker', who: ['admin'], show: Words },
+  { id: 'talk', name: 'Messages', about: 'Write to your team', who: ALL, n: S.unreadTalk, show: TalkPage },
+  { id: 'answers', name: 'Answers', about: 'Short answers people often need', who: ['officer', 'coordinator'], less: true, show: Answers },
+  { id: 'month', name: 'My report', about: 'Two sentences for the coordinator', who: ['officer'], less: true, n: (p) => Number(!S.desk.months[p.id]), show: Month },
+  { id: 'places', name: 'Places', about: 'Is the road open? Look before you travel', who: ['officer', 'coordinator'], less: true, show: Places },
+  { id: 'actions', name: 'Agreed actions', about: 'Who promised what, until when', who: ALL, less: true, n: (p) => S.desk.actions.filter((a) => a.owner === p.id && !a.doneAt).length, show: Actions },
+  { id: 'report', name: 'Partner report', about: 'Read it before it goes out', who: ['reviewer'], less: true, show: ReportPage },
+  { id: 'sessions', name: 'All sessions', about: 'Find any session', who: ['reviewer', 'reporting', 'director'], less: true, show: Sessions },
+  { id: 'partners', name: 'Partners', about: 'Who we report to, and when', who: ['coordinator', 'reporting'], less: true, show: Partners },
+  { id: 'pilot', name: 'Pilot', about: 'Did it work? Continue, change or stop', who: ['director'], less: true, show: Pilot },
+  { id: 'copy', name: 'Copy of the data', about: 'Save a copy, or start the demo again', who: ['admin'], less: true, show: Copy },
+  { id: 'log', name: 'Activity', about: 'Who did what, and when', who: ['admin', 'director'], less: true, show: Log },
+  { id: 'help', name: 'Help', about: 'Who does what, and what the words mean', who: ALL, less: true, show: Help },
 ]
+function Languages() { return <div className="langs" role="group" aria-label={tr('Language')}>{LANGS.map((l) => <button key={l.id} lang={l.id} aria-pressed={chosen() === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}</div> }
 function Work() {
-  const me = S.user()!, { page, id, live } = parts(), mine = PAGES.filter((p) => p.who.includes(me.role)), at = mine.find((p) => p.id === page) ?? mine.find((p) => p.id === homeOf(me.role))!, [menu, set] = useState(''), box = useRef<HTMLDivElement>(null), main = useRef<HTMLElement>(null), new1 = S.noticesOf(me).filter((n) => !n.seen).length, [, again] = useState(0)
-  useEffect(() => { document.title = `${at.name}, alignAfrica`; if (!live) scrollTo(0, 0); else main.current?.closest('.office')?.scrollTo(0, 0); box.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [at.id, me.id])
-  const lang = () => { try { localStorage.setItem('flutter.align_lang', JSON.stringify(amharicOn() ? 'en' : 'am')) } catch { toast('This browser does not keep the language.') } again((n) => n + 1) }
-  standAt(standsIn(me)); const Show = at.show, seen = S.noticesOf(me), to = (n: S.Notice) => { set(''); if (!n.ref) return /community/i.test(n.title) || /report/i.test(n.title) ? go(me.role === 'officer' && /needed/.test(n.title) ? 'month' : me.role === 'officer' || me.role === 'coordinator' ? 'voices' : homeOf(me.role)) : undefined; if (n.ref === 'report') return go('report'); go(me.role === 'officer' ? 'my' : me.role === 'reviewer' ? 'review' : me.role === 'coordinator' ? 'field' : me.role === 'reporting' ? 'sessions' : 'talk', n.ref) }
-  return <div className="work" lang={me.role === 'officer' && amharicOn() ? 'am' : 'en'}><div className="shell"><header className="menu"><Mark /><nav ref={box} aria-label="Pages">{mine.map((p) => { const n = p.n?.(me) ?? 0; return <a key={p.id} href={url(p.id)} aria-current={p === at ? 'page' : undefined}><span>{tr(p.name)}</span>{n > 0 && <i>{n}</i>}</a> })}</nav>
-    <div className="foot"><button className="person" onClick={() => set('me')} aria-label={`${me.name}, ${S.ROLE[me.role]}, your account`}><b>{me.name}</b><span>{S.ROLE[me.role]}</span></button>{me.role === 'officer' && <button className="icon lang" onClick={lang} aria-label={amharicOn() ? 'Switch to English' : 'Switch to Amharic'}>{amharicOn() ? 'EN' : 'አማ'}</button>}<button className={'icon bell' + (new1 ? ' new' : '')} aria-label={new1 ? `Alerts, ${new1} new` : 'Alerts'} onClick={() => set('alerts')}><Icon n="bell" /></button>{!live && <ThemeButton />}</div></header>
-    <main ref={main} key={at.id}><Show key={at.id + me.id} me={me} id={id} /></main></div>
-    {menu === 'alerts' && <Dialog title={tr('Alerts')} close={() => { S.seeNotices(me); set('') }}>{seen.length ? <ul className="alerts">{seen.slice(0, 40).map((n, i) => <li key={i} className={n.seen ? '' : 'new'}><button onClick={() => { S.seeNotices(me); to(n) }}><b>{tr(n.title)}</b><p>{n.text}</p><time>{S.stamp(n.at)}</time></button></li>)}</ul> : <p>{tr('No alerts yet')}</p>}</Dialog>}
-    {menu === 'me' && <Dialog title={me.name} close={() => set('')}><p>{S.ROLE[me.role]}. Sample name.</p>{me.role === 'officer' && <><h3>{tr('What this phone never collects')}</h3><ul className="never">{['Names of participants', 'Case details of children or survivors', 'Photos and exact location'].map((x) => <li key={x}>{tr(x)}</li>)}</ul>{amharicOn() && <p className="fine">{tr('Amharic text is a draft and needs a native review.')}</p>}</>}<button className="btn" onClick={() => { S.leave(); location.hash = '#/enter' }}><Icon n="exit" />{tr('Sign out')}</button></Dialog>}</div>
+  const me = S.user()!, { page, id, live } = parts(), mine = PAGES.filter((p) => p.who.includes(me.role)), at = mine.find((p) => p.id === page), [menu, set] = useState(''), main = useRef<HTMLElement>(null), list = useRef<HTMLElement>(null), seen = S.noticesOf(me), new1 = seen.filter((n) => !n.seen).length, key = at?.id ?? 'home'
+  useEffect(() => { document.title = `${tr(at?.name ?? 'My day')}, alignAfrica`; if (!live) scrollTo(0, 0); else main.current?.closest('.office')?.scrollTo(0, 0); list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [key, me.id, lang()])
+  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); set('find') } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
+  const has = (p: string) => mine.some((x) => x.id === p), to = (n: S.Notice) => {
+    set(''); const t = n.title.toLowerCase(), ses = ['my', 'review', 'field', 'sessions'].find(has) ?? ''
+    if (n.ref === 'report') return go(has('report') ? 'report' : 'home'); if (/receipts/.test(t) && n.ref) return go(has('costs') ? 'costs' : 'talk', n.ref); if (n.ref && ses) return go(ses, n.ref)
+    if (/activity report/.test(t)) return go(has('month') ? 'month' : has('team') ? 'team' : 'home'); if (/community|answer/.test(t)) return go(has('voices') ? 'voices' : 'home'); if (/agreed|action/.test(t)) return go('actions'); if (/travel|place/.test(t)) return go(has('places') ? 'places' : 'home'); go('home')
+  }
+  const Item = ({ p }: { p: Tool }) => { const n = p.n?.(me) ?? 0; return <a href={url(p.id)} aria-current={p.id === key ? 'page' : undefined} onClick={() => set('')}><Icon n={p.id} /><span>{tr(p.name)}</span>{n > 0 && <i>{n}</i>}</a> }
+  const home: Tool = { id: 'home', name: 'My day', about: '' }, often = mine.filter((p) => !p.less), less = mine.filter((p) => p.less), quick = [home, ...often.slice(0, 3)], Show = at?.show
+  return <div className="work" lang={lang()}>
+    <nav className="sidelist" ref={list} aria-label={tr('Pages')}><a className="mark" href="#/" aria-label={tr('alignAfrica, front page')}><img src="./brand/logo-160.webp" width="46" height="46" alt="" /><span>alignAfrica</span></a>
+      <button className="findbtn" onClick={() => set('find')}><Icon n="search" /><span>{tr('Find')}</span></button>
+      <div className="items"><Item p={home} />{often.map((p) => <Item key={p.id} p={p} />)}<h2>{tr('Sometimes')}</h2>{less.map((p) => <Item key={p.id} p={p} />)}</div>
+      <div className="mefoot"><Languages /><div><button className="person" onClick={() => set('me')} aria-label={tr('{0}, your account', me.name)}><b className="face" aria-hidden="true">{me.name[0]}</b><span><b>{me.name}</b>{tr(S.ROLE[me.role])}</span></button><button className={'icon bell' + (new1 ? ' new' : '')} aria-label={new1 ? tr('Alerts, {0} new', new1) : tr('Alerts')} onClick={() => set('alerts')}><Icon n="bell" /></button>{!live && <ThemeButton />}</div></div></nav>
+    <main ref={main} key={key + me.id}>{Show ? <Show me={me} id={id} /> : <Home me={me} tools={mine} />}</main>
+    <nav className="bottombar" aria-label={tr('Pages')}>{quick.map((p) => <Item key={p.id} p={p} />)}<button onClick={() => set('more')} aria-current={quick.some((p) => p.id === key) ? undefined : 'page'}><Icon n="more" /><span>{tr('More')}</span>{new1 > 0 && <i>{new1}</i>}</button></nav>
+    {menu === 'find' && <Find me={me} tools={mine} close={() => set('')} />}
+    {menu === 'more' && <Dialog title={tr('Everything you can do')} close={() => set('')}><div className="hits"><button onClick={() => set('alerts')}><Icon n="bell" /><span><b>{tr('Alerts')}</b><span>{new1 ? tr('{0} new', new1) : tr('Nothing new')}</span></span></button><button onClick={() => set('find')}><Icon n="search" /><span><b>{tr('Find')}</b><span>{tr('Write a place, a name or a word')}</span></span></button>{mine.filter((p) => !quick.includes(p)).map((p) => <a key={p.id} href={url(p.id)} onClick={() => set('')}><Icon n={p.id} /><span><b>{tr(p.name)}</b><span>{tr(p.about)}</span></span></a>)}</div><Languages /><div className="row"><button className="btn soft" onClick={() => set('me')}>{me.name}</button>{!live && <ThemeButton />}</div></Dialog>}
+    {menu === 'alerts' && <Dialog title={tr('Alerts')} close={() => { S.seeNotices(me); set('') }}>{seen.length ? <ul className="alerts">{seen.slice(0, 40).map((n, i) => <li key={i} className={n.seen ? '' : 'new'}><button onClick={() => { S.seeNotices(me); to(n) }}><b>{tr(n.title)}</b><p>{tr(n.text)}</p><time>{time(n.at)}</time></button></li>)}</ul> : <p>{tr('No alerts yet')}</p>}</Dialog>}
+    {menu === 'me' && <Dialog title={me.name} close={() => set('')}><p>{tr(S.ROLE[me.role])}. {tr('Sample name.')}</p><h3>{tr('Language')}</h3><Languages />{chosen() === 'am' && <p className="fine">{tr('Amharic text is a draft and needs a native review.')}</p>}{chosen() === 'aa' && <p className="fine">{tr('Afar words are shown when a native speaker has written them. The rest stays in English.')}</p>}{me.role === 'officer' && <><h3>{tr('What this phone never collects')}</h3><ul className="never">{['Names of participants', 'Case details of children or survivors', 'Photos and exact location'].map((x) => <li key={x}>{tr(x)}</li>)}</ul></>}<button className="btn" onClick={() => { S.leave(); location.hash = '#/enter' }}><Icon n="exit" />{tr('Sign out')}</button></Dialog>}</div>
 }
 
 // ---- phone and office together, for a meeting
@@ -51,7 +78,7 @@ const had = (k: string) => !!S.find('S-12')?.story.some((l) => l.kind === k), ok
 const STEPS: [string, string, string, string, () => boolean][] = [
   ['See the gap', 'Open session 12, the one without an update, and remind Hawa.', 'mahlet', 'field/S-12', () => had('reminder') || had('sent')],
   ['Record without signal', 'On the phone, turn the signal off. Record session 12 with 330 people, 20 of them women and girls.', '', 'field', () => !!S.db.phone['S-12'] || had('sent')],
-  ['The signal returns', 'Turn the signal on. Session 12 moves to In review by itself.', '', 'field', () => had('sent')],
+  ['The signal returns', 'Turn the signal on. Session 12 moves to Being checked by itself.', '', 'field', () => had('sent')],
   ['Ask', '330 is far outside the usual size. Send Hawa a question.', 'dawit', 'review/S-12', () => had('question') || ok12()],
   ['Answer from the field', 'On the phone, correct 330 to 33, write an answer and send again.', '', 'review/S-12', () => had('answer') || ok12()],
   ['Approve', 'The number is back in the usual size. Approve it.', 'dawit', 'review/S-12', ok12],
@@ -68,9 +95,10 @@ function Live() {
     <p className="toosmall">Two screens need more room. Open this page on a laptop, or <a href="#/enter">go in as one person</a>.</p></div>
 }
 function App() {
-  useStore(); useHash(); const { live, page } = parts(), me = S.user()
+  useStore(); useHash(); const [, again] = useState(0); useEffect(() => { const f = () => again((n) => n + 1); addEventListener('spoken', f); return () => removeEventListener('spoken', f) }, []); const { live, page } = parts(), me = S.user()
   const view = live ? <Live /> : !page || !/^[a-z]+$/.test(page) ? <Landing /> : page === 'enter' || !me ? <Enter /> : <Work />
-  useEffect(() => { if (!page || page === 'enter') { document.title = page ? 'Go in, alignAfrica' : 'alignAfrica, from Afambo to Addis Ababa'; scrollTo(0, 0) } }, [page])
+  useEffect(() => { if (!page || page === 'enter') { document.title = page ? tr('Sign in') + ', alignAfrica' : 'alignAfrica, from Afambo to Addis Ababa'; scrollTo(0, 0) } }, [page])
+  useEffect(() => { document.documentElement.lang = lang() })
   return <>{view}<Toast /></>
 }
 S.start()

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as S from './store'
 import { PLACES, ROAD, RIVER, LAKE, PLAIN, HIGH_WEST, HIGH_EAST, type Place } from './map'
-import { Num, url } from './ui'
+import { Num, WORD, url, tr } from './ui'
 
 export const Shapes = () => <>{HIGH_EAST.map((d, i) => <path key={i} d={d} className="high" />)}{HIGH_WEST.map((d, i) => <path key={i} d={d} className="high" />)}<path d={PLAIN} className="plain" /><path d={RIVER} className="river" /><path d={LAKE} className="lake" /></>
 const NAME: Record<Place, string> = { afambo: 'Afambo', asayita: 'Asayita', dubti: 'Dubti', semera: 'Semera', addis: 'Addis Ababa' }
@@ -17,13 +17,12 @@ export function Band({ t, lede, children }: { t: string; lede?: ReactNode; child
 }
 
 /** The three woredas on the land, each with its own sessions. Wide: at their place on the map. Narrow: as a list. */
-export function FieldMap({ t, lede, page, on, children }: { t: string; lede: ReactNode; page: string; on: string; children?: ReactNode }) {
+export function FieldMap({ page, on }: { page: string; on: string }) {
   const box = useRef<HTMLDivElement>(null), [[W, H], size] = useState([0, 0]); useEffect(() => { const el = box.current!, r = new ResizeObserver(() => size([el.clientWidth, el.clientHeight])); r.observe(el); return () => r.disconnect() }, [])
-  const wide = W >= 940, a = PLACES.dubti, b = PLACES.afambo, L = Math.max(W * .44, 430), k = wide ? Math.min((W - L - 225) / (b[0] - a[0]), 8.6) : 4.6, ox = wide ? L + 90 - a[0] * k : W - 60 - b[0] * k, oy = wide ? H / 2 + 10 - ((a[1] + b[1]) / 2) * k : 96 - ((a[1] + b[1]) / 2) * k
-  return <div className={'band fieldmap' + (wide ? ' far' : '')} ref={box}>{W > 0 && <svg className="land" width={W} height={H} aria-hidden="true"><g transform={`translate(${ox} ${oy}) scale(${k})`}><Shapes /><path d={ROAD} className="road" /></g></svg>}
-    <div className="bandin"><h1>{t}</h1><p className="lede">{lede}</p>{children && <div className="row">{children}</div>}</div>
+  const wide = W >= 940, a = PLACES.dubti, b = PLACES.afambo, L = W * .12, k = wide ? Math.min((W - L - 225) / (b[0] - a[0]), 8.6) : 4.6, ox = wide ? L + 90 - a[0] * k : W - 60 - b[0] * k, oy = wide ? H / 2 + 10 - ((a[1] + b[1]) / 2) * k : 96 - ((a[1] + b[1]) / 2) * k
+  return <div className={'band fieldmap mapcard' + (wide ? ' far' : '')} ref={box}>{W > 0 && <svg className="land" width={W} height={H} aria-hidden="true"><g transform={`translate(${ox} ${oy}) scale(${k})`}><Shapes /><path d={ROAD} className="road" /></g></svg>}
     <div className="spots">{S.WOREDAS.map((w) => { const l = S.db.sessions.filter((s) => s.woreda === w), ok = l.filter((s) => s.approvedAt).length, [x, y] = PLACES[w.toLowerCase() as Place]
-      return <section key={w} className={'spot ' + w.toLowerCase()} style={wide ? { left: x * k + ox, top: y * k + oy } : undefined}><h2>{w}</h2><div>{l.map((s) => <a key={s.id} href={url(page, s.id)} className={s.id === on ? 'on' : ''} title={S.titleOf(s)} aria-label={`Session ${S.num(s)}, ${S.titleOf(s)}, ${S.placeOf(s)}, ${S.STATUS[S.statusOf(s)]}`}><Num s={s} size={38} /></a>)}</div><p>{ok === l.length ? 'All approved' : `${ok} of ${l.length} approved`}</p></section> })}</div></div>
+      return <section key={w} className={'spot ' + w.toLowerCase()} style={wide ? { left: x * k + ox, top: y * k + oy } : undefined}><h2>{tr(w)}</h2><div>{l.map((s) => <a key={s.id} href={url(page, s.id)} className={s.id === on ? 'on' : ''} title={tr(S.titleOf(s))} aria-label={`${S.num(s)}, ${tr(S.titleOf(s))}, ${tr(S.placeOf(s))}, ${tr(WORD[S.statusOf(s)])}`}><Num s={s} size={38} /></a>)}</div><p>{ok === l.length ? tr('All approved') : tr('{0} of {1} approved', ok, l.length)}</p></section> })}</div></div>
 }
 
 const HUES = ['#e5123c', '#fcb400', '#0c9a47', '#ff5a36', '#19a0e8', '#fc9000', '#c4185c', '#e0a100', '#3fae2a', '#1f7fd6', '#f04800', '#0aa07a']

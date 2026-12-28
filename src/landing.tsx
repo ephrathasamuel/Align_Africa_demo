@@ -32,6 +32,8 @@ export function Enter() {
 
 // ---- one real record of the sample data travels the road, one stop for each part of the text
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** On a phone the map has its own window on top and the text runs below it. */
+const slim = () => matchMedia('(max-width:860px)').matches
 const NAMES: Record<Place, [string, number, number, 'start' | 'end' | 'middle']> = { afambo: ['Afambo', 0, -30, 'middle'], asayita: ['Asayita', 0, -20, 'middle'], dubti: ['Dubti', 14, 25, 'start'], semera: ['Semera', -26, 0, 'end'], addis: ['Addis Ababa', 0, -31, 'middle'] }
 // place where the record stands, the corners the camera shows, the places with a name
 const VIEWS: { stop: Place; box: [number, number, number, number]; show: Place[] }[] = [
@@ -44,41 +46,59 @@ const VIEWS: { stop: Place; box: [number, number, number, number]; show: Place[]
   { stop: 'afambo', box: [41.34, 11.66, 41.9, 11.0], show: ['afambo', 'asayita'] },
 ]
 function Land({ step }: { step: number }) {
-  const svg = useRef<SVGSVGElement>(null), cam = useRef<SVGGElement>(null), road = useRef<SVGPathElement>(null), gone = useRef<SVGPathElement>(null), rec = useRef<SVGGElement>(null), now = useRef<number[] | null>(null), stops = useRef<Record<string, number>>({}), goal = useRef(step)
+  const svg = useRef<SVGSVGElement>(null), cam = useRef<SVGGElement>(null), road = useRef<SVGPathElement>(null), gone = useRef<SVGPathElement>(null), rec = useRef<SVGGElement>(null), now = useRef<number[] | null>(null), stops = useRef<Record<string, number>>({}), line = useRef<[number, number][]>([]), goal = useRef(step), long = useRef(1)
   const target = (n: number) => {
     const v = VIEWS[n], W = svg.current!.clientWidth, H = svg.current!.clientHeight, wide = W > 860, [x0, y0] = at(v.box[0], v.box[1]), [x1, y1] = at(v.box[2], v.box[3])
     // keep the places clear of the text and of the record card: above the card or beside it, whichever shows more
     const card = document.querySelector<HTMLElement>('.slip'), cw = card?.offsetWidth ?? 0, L = W * .46, R = W * .95, zoom = (f: { w: number; h: number }) => Math.min(f.w / (x1 - x0), f.h / (y1 - y0))
-    const all = !wide ? [n ? { x: W * .14, y: H * .09, w: W * .72, h: H * .1 } : { x: W * .1, y: H * .08, w: W * .8, h: H * .32 }] : !n ? [{ x: L, y: H * .09, w: R - L, h: H * .8 }] : [{ x: L, y: H * .12, w: R - L - cw - 20, h: H * .76 }]
+    const all = !wide ? [[1, 2, 6].includes(n) ? { x: W * .2, y: H * .3, w: W * .6, h: H * .3 } : { x: W * .16, y: H * .26, w: W * .68, h: H * .52 }] : !n ? [{ x: L, y: H * .09, w: R - L, h: H * .8 }] : [{ x: L, y: H * .12, w: R - L - cw - 20, h: H * .76 }]
     const free = all.reduce((a, b) => (zoom(b) > zoom(a) ? b : a)), k = zoom(free)
     return [(x0 + x1) / 2, (y0 + y1) / 2, Math.log(k), free.x + free.w / 2, free.y + free.h / 2, stops.current[v.stop]]
   }
   const put = (v: number[]) => {
     now.current = v; const k = Math.exp(v[2]); cam.current!.setAttribute('transform', `translate(${v[3]} ${v[4]}) scale(${k}) translate(${-v[0]} ${-v[1]})`)
-    cam.current!.querySelectorAll<SVGGElement>('.keep').forEach((g) => g.setAttribute('transform', `translate(${g.dataset.x} ${g.dataset.y}) scale(${1 / k})`))
-    const p = road.current!.getPointAtLength(v[5]), all = road.current!.getTotalLength(); rec.current!.setAttribute('transform', `translate(${p.x} ${p.y}) scale(${1 / k})`); gone.current!.style.strokeDasharray = `${v[5]} ${all}`; gone.current!.style.strokeWidth = String(4.5 / k)
+    // Names, people and the record lie above the zooming land and only move: text inside a zoom is laid out again for every frame.
+    const sx = (x: number) => (v[3] + k * (x - v[0])).toFixed(2), sy = (y: number) => (v[4] + k * (y - v[1])).toFixed(2)
+    svg.current!.querySelectorAll<SVGGElement>('.keep').forEach((g) => g.setAttribute('transform', `translate(${sx(+g.dataset.x!)} ${sy(+g.dataset.y!)})`))
+    const l = line.current, all = l.length - 1, f = Math.min(all, Math.max(0, (v[5] / long.current) * all)), i = Math.min(all - 1, Math.floor(f)), [px, py] = [0, 1].map((c) => l[i][c] + (l[i + 1][c] - l[i][c]) * (f - i)); rec.current!.setAttribute('transform', `translate(${sx(px)} ${sy(py)})`); gone.current!.style.strokeDasharray = `${v[5]} ${long.current}`; gone.current!.style.strokeWidth = String(4.5 / k)
   }
   useLayoutEffect(() => {
-    const r = road.current!, all = r.getTotalLength(); (Object.keys(PLACES) as Place[]).forEach((n) => { let best = 1e9; for (let i = 0; i <= 600; i++) { const p = r.getPointAtLength((all * i) / 600), d = Math.hypot(p.x - PLACES[n][0], p.y - PLACES[n][1]); if (d < best) { best = d; stops.current[n] = (all * i) / 600 } } })
+    const r = road.current!, all = r.getTotalLength(); long.current = all; line.current = Array.from({ length: 601 }, (_, i) => { const p = r.getPointAtLength((all * i) / 600); return [p.x, p.y] }); (Object.keys(PLACES) as Place[]).forEach((n) => { let best = 1e9; for (let i = 0; i <= 600; i++) { const p = line.current[i], d = Math.hypot(p[0] - PLACES[n][0], p[1] - PLACES[n][1]); if (d < best) { best = d; stops.current[n] = (all * i) / 600 } } })
     const ro = new ResizeObserver(() => put(target(goal.current))); ro.observe(svg.current!); put(target(goal.current)); return () => ro.disconnect()
   }, [])
   useEffect(() => {
-    goal.current = step; const a = now.current!, b = target(step); if (calm()) return put(b)
-    let id = 0, t0 = 0; const long = 1100, go = (t: number) => { t0 ||= t; const f = Math.min(1, Math.max(0, (t - t0) / long)), e = f < .5 ? 4 * f ** 3 : 1 - (-2 * f + 2) ** 3 / 2; put(a.map((x, i) => x + (b[i] - x) * e)); if (f < 1) id = requestAnimationFrame(go) }
+    goal.current = step; if (slim() && !calm()) return // the finger moves the map, see below
+    const a = now.current!, b = target(step); if (calm()) return put(b)
+    let id = 0, t0 = 0; const time = 1100, go = (t: number) => { t0 ||= t; const f = Math.min(1, Math.max(0, (t - t0) / time)), e = f < .5 ? 4 * f ** 3 : 1 - (-2 * f + 2) ** 3 / 2; put(a.map((x, i) => x + (b[i] - x) * e)); if (f < 1) id = requestAnimationFrame(go) }
     id = requestAnimationFrame(go); return () => cancelAnimationFrame(id)
   }, [step])
+  // Phone: the place in the story is read from the scroll, so the record travels with the finger and also travels back.
+  useEffect(() => {
+    if (calm()) return
+    let id = 0, last = 0, at = -1, tops: number[] = [], views: number[][] = []
+    const measure = () => { if (!slim()) return; tops = [...document.querySelectorAll<HTMLElement>('.beat')].slice(1).map((e) => e.getBoundingClientRect().top + scrollY); views = VIEWS.map((_, n) => target(n)); at = -1; go() }
+    const want = () => tops.reduce((n, y) => { const u = Math.min(1, Math.max(0, (innerHeight * 1.02 - (y - scrollY)) / (innerHeight * .44))); return n + u * u * (3 - 2 * u) }, 0)
+    const frame = (t: number) => {
+      const w = want(), dt = Math.min(50, Math.max(0, t - last)); last = t; at = at < 0 ? w : at + (w - at) * (1 - Math.exp(-dt / 90)); if (Math.abs(w - at) < .0008) at = w
+      const i = Math.min(views.length - 2, Math.floor(at)), f = at - i; put(views[i].map((x, k) => x + (views[i + 1][k] - x) * f)); id = at === w ? 0 : requestAnimationFrame(frame)
+    }
+    const go = () => { if (!id && slim() && tops.length) { last = performance.now(); id = requestAnimationFrame(frame) } }
+    const ro = new ResizeObserver(measure); ro.observe(document.querySelector('.journey')!); ro.observe(svg.current!); addEventListener('scroll', go, { passive: true }); measure()
+    return () => { ro.disconnect(); removeEventListener('scroll', go); cancelAnimationFrame(id) }
+  }, [])
   const together = [0, 1, 2, 6].includes(step), river = at(40.62, 9.95), under = at(41.78, 11.05)
   return <svg ref={svg} className="land" role="img" aria-label="Simplified drawing of the road from Afambo in the Afar lowlands, through Asayita, Dubti and Semera, up to Addis Ababa. The Awash River runs beside it.">
     <g ref={cam}>
       <Shapes />
       <path d={ROAD} className="trace" pathLength={1} />
       <path d={ROAD} className="road" ref={road} /><path d={ROAD} className="gone" ref={gone} />
+    </g>
       <g className="keep name water" data-x={under[0]} data-y={under[1]}><text y="16" textAnchor="middle" className={step === 2 || step === 6 ? '' : 'off'}>Lake Abbe</text></g>
       <g className="keep name water" data-x={river[0]} data-y={river[1]}><text x="18" y="8" className={step === 0 || step === 4 ? '' : 'off'}>Awash River</text></g>
       <g className={'keep gather' + (together ? '' : ' off') + (step === 6 ? ' home' : '')} data-x={PLACES.afambo[0]} data-y={PLACES.afambo[1]}><Circle /></g>
       {(Object.keys(PLACES) as Place[]).map((n) => { const [t, x, y, a] = n === 'afambo' && together ? (['Afambo', 0, innerWidth > 860 ? 122 : 74, 'middle'] as const) : NAMES[n], on = VIEWS[step].show.includes(n); return <g key={n} className={`keep name n-${n}${on ? '' : ' off'}`} data-x={PLACES[n][0]} data-y={PLACES[n][1]}><rect x="-6" y="-6" width="12" height="12" rx="3.5" /><text x={x} y={y} textAnchor={a}>{t}</text></g> })}
       <g ref={rec} className="rec"><rect x="-17" y="-20" width="34" height="40" rx="8" /><path d="M-8 -9H8M-8 -1H8M-8 7H1" /></g>
-    </g></svg>
+    </svg>
 }
 const one = () => { const l = S.seed().sessions, s = l.find((x) => x.id === 'S-09')!, kin = l.filter((x) => x.indicator === s.indicator && x.approvedAt); return { s, r: s.record!, kin, before: kin.filter((x) => x !== s).map((x) => x.record!.total), people: kin.reduce((n, x) => n + x.record!.total, 0), women: kin.reduce((n, x) => n + x.record!.women!, 0), l } }
 
@@ -92,6 +112,13 @@ function Scene({ n, d }: { n: number; d: ReturnType<typeof one> }) {
   if (n === 3) return <div className="shotpage"><h3>Semera, project office</h3>{near.map((x) => <div key={x.id} className={'line' + (x === s ? ' fresh' : '')}><Num s={x === s ? { ...x, approvedAt: null } : x} size={44} /><span><b>{x.woreda}</b>{S.personName(x.officer)}</span><State plain st={x === s ? 'review' : S.statusOf(x)} /></div>)}<p className="fake">Remind {S.personName(late.officer)}</p></div>
   if (n === 4) return <div className="shotpage"><h3>Dawit checks session {S.num(s)}</h3><Facts r={r} /><Usual n={r.total} from={Math.min(...d.before)} to={Math.max(...d.before)} /><p className="fake">Approve {r.total} people</p></div>
   return <div className="shotpage report"><Wheel list={d.l}><b>{d.l.filter((x) => x.approvedAt).length}</b><span>of {d.l.length} sessions</span></Wheel><p><b>{d.people} people</b> in {d.kin.length} school clubs, {d.women} of them women and girls</p></div>
+}
+
+/** On a phone each screen comes in, and plays, when the reader reaches it. */
+function Arrive({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), [seen, see] = useState(false)
+  useEffect(() => { const io = new IntersectionObserver((l) => { if (l.some((e) => e.isIntersecting)) { see(true); io.disconnect() } }, { rootMargin: '0px 0px -16% 0px', threshold: .15 }); io.observe(box.current!); return () => io.disconnect() }, [])
+  return <div ref={box} className={'inline' + (seen ? ' now' : '')} aria-hidden="true">{children}</div>
 }
 
 /** The visitor tries to enter a wrong number. The answer comes from the same rules the office uses. */
@@ -115,7 +142,9 @@ export function Landing() {
   const story = useRef<HTMLDivElement>(null), [step, set] = useState(0), [d] = useState(one), r = d.r
   useEffect(() => {
     // The text decides the step. The page scrolls as usual, nothing takes over the wheel.
-    const parts = [...story.current!.querySelectorAll('.beat')], io = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting) set(parts.indexOf(e.target)) }), { rootMargin: '-55% 0px -45% 0px' }); parts.forEach((p) => io.observe(p)); return () => io.disconnect()
+    const parts = [...story.current!.querySelectorAll('.beat')], thin = matchMedia('(max-width:860px)'); let io: IntersectionObserver
+    const watch = () => { io?.disconnect(); io = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting) set(parts.indexOf(e.target)) }), { rootMargin: thin.matches ? '-79% 0px -21% 0px' : '-55% 0px -45% 0px' }); parts.forEach((p) => io.observe(p)) }
+    watch(); thin.addEventListener('change', watch); return () => { io.disconnect(); thin.removeEventListener('change', watch) }
   }, [])
   const jump = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); const el = document.getElementById(id)!; el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); el.focus({ preventScroll: true }) }
   const late = d.l.find((x) => S.statusOf(x) === 'missing')!, ok = d.l.filter((x) => x.approvedAt), club = [...d.before, r.total].sort((a, b) => a - b)
@@ -134,7 +163,7 @@ export function Landing() {
       <div className="journey" ref={story}>
         <div className="stage"><Land step={step} /><i className={'shade' + (step ? ' on' : '')} /><div className={'slip' + (step ? ' on' : '')} aria-hidden="true">{[1, 2, 3, 4, 5, 6].map((n) => <div key={n} className={n === step ? 'now' : ''}><Scene n={n} d={d} /></div>)}</div></div>
         <section className="beat first"><div><h1>{r.total} people sat down to talk in Afambo. Who will hear about it?</h1><p>Future4Binti works to end female genital mutilation and child marriage in three woredas of Afar. Here each session travels from the field to the partner report, and every name stays at home.</p><div className="row"><a className="btn red" href="#why" onClick={jump('why')}>Follow the {r.total}</a><a className="btn soft" href="#/enter">Open the demo</a></div><p className="fineprint">The people and sessions here are samples.</p></div></section>
-        {beats.map(([w, h, t], i) => <section key={w} className="beat" id={['why', 'story'][i]} tabIndex={i < 2 ? -1 : undefined}><div><p className="where">{w}</p><h2>{h}</h2><p>{t}</p>{!i && <p className="fineprint">Survey of 2016, the newest we found for the region. <a href="https://www.unicef.org/ethiopia/stories/community-afar-join-forces-end-fgm" target="_blank" rel="noreferrer">Source: UNICEF Ethiopia</a></p>}<div className="inline" aria-hidden="true"><Scene n={i + 1} d={d} /></div></div></section>)}
+        {beats.map(([w, h, t], i) => <section key={w} className="beat" id={['why', 'story'][i]} tabIndex={i < 2 ? -1 : undefined}><div><p className="where">{w}</p><h2>{h}</h2><p>{t}</p>{!i && <p className="fineprint">Survey of 2016, the newest we found for the region. <a href="https://www.unicef.org/ethiopia/stories/community-afar-join-forces-end-fgm" target="_blank" rel="noreferrer">Source: UNICEF Ethiopia</a></p>}<Arrive><Scene n={i + 1} d={d} /></Arrive></div></section>)}
       </div>
       <TryIt u={club} />
       <Desks />

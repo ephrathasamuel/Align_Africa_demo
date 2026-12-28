@@ -18,4 +18,4 @@ const EAST: Pt[] = [[36, -2], [37.7, 4.5], [38.35, 6.4], [38.9, 7.5], [39.5, 8.0
 export const LAYERS = 6
 const layer = (l: Pt[], n: number, dx: number, dy: number, end: string) => smooth(l.map(([x, y], i) => { const w = Math.sin(i * 1.9 + n * .5) * .05 * (1 + n * .1); return at(x + dx * n + w, y + dy * n + w * .7) })) + end
 export const HIGH_WEST = Array.from({ length: LAYERS }, (_, n) => layer(WEST, n, -.13, .06, 'L-3000 1500L-3000 -900Z'))
-export const HIGH_EAST = Array.from({ length: LAYERS - 1 }, (_, n) => layer(EAST, n, .05, -.12, 'L3000 1800L-400 1800Z'))
+export const HIGH_EAST = Array.from({ length: LAYERS - 1 }, (_, n) => layer(EAST, n, .05, -.12, 'L3000 60L3000 1800L-400 1800Z'))

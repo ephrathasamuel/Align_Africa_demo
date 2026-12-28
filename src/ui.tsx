@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Children, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import * as S from './store'
 import { tr, time } from './lang'
 
@@ -61,5 +61,15 @@ export function Top({ t, lede, how, children }: { t: string; lede?: ReactNode; h
 }
 export const WHEN: Record<string, string> = { late: 'Late', today: 'Today', soon: 'Soon' }
 export const Due = ({ w }: { w: string }) => <span className={'due w-' + w}><Icon n={w === 'late' ? 'flag' : w === 'today' ? 'sun' : 'clock'} />{tr(WHEN[w])}</span>
+/** A long list shows its first rows, and an arrow opens the rest. Two hidden rows are not worth an arrow. `on` is the row somebody works with, so it is never hidden. */
+export function Rest({ children, n = 4, on, li }: { children: ReactNode; n?: number; on?: string; li?: boolean }) {
+  const [open, set] = useState(false), l = Children.toArray(children), was = useRef([l.length, S.snapshot()])
+  // Something was written down and the list grew: open it, so nobody looks for the new row. A wider filter alone does not open it.
+  useEffect(() => { const [k, v] = was.current; if (l.length > k && S.snapshot() !== v) set(true); was.current = [l.length, S.snapshot()] })
+  if (l.length <= n + 2) return <>{l}</>
+  const all = open || (!!on && l.slice(n).some((x) => typeof x === 'object' && 'key' in x && String(x.key).endsWith('$' + on)))
+  const b = <button type="button" className={'rest' + (all ? ' up' : '')} aria-expanded={all} onClick={() => set(!all)}>{all ? tr('Show fewer') : tr('Show all {0}', l.length)}<Icon n="down" /></button>
+  return <>{all ? l : l.slice(0, n)}{li ? <li className="restli">{b}</li> : b}</>
+}
 /** Name and value pairs. An empty value is not shown. */
 export const Info = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="info">{rows.filter(([, v]) => v !== '' && v != null).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

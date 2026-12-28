@@ -5,7 +5,7 @@ import * as T from './tools'
 import type { Tally } from './desk'
 import { Wheel } from './ground'
 import { Num, WORD, Top, Dialog, Field, Bad, Icon, Due, run, toast, url, go, tr, many, day, longDay } from './ui'
-import { FIRST_WORDS } from './lang'
+import { AFAR, FIRST_WORDS } from './lang'
 import amharic from './amharic.json'
 import amharicDesk from './amharic-desk.json'
 import amharicPanels from './amharic-panels.json'
@@ -108,9 +108,9 @@ export function Missing({ me }: { me: S.Person }) {
 // ---- administrator: languages, and a copy of the data
 export function Words({ me }: { me: S.Person }) {
   const am: Record<string, string> = { ...amharic, ...amharicDesk, ...amharicPanels }, n = FIRST_WORDS.filter((w) => S.desk.words[w]).length
-  return <><Top t={tr('Languages')} lede={tr('English is ready. Amharic is a draft. Afar has {0} of {1} first words.', n, FIRST_WORDS.length)} how={['Sit with a person who speaks Afar as a first language.', 'Write each word as they say it. It is saved when you leave the field.', 'Choose Qafar af at the side. Words that are missing stay in English.']} />
-    <p className="hint"><Icon n="words" /><span>{tr('We did not write Afar ourselves. A wrong word about these subjects can hurt, so a native speaker must give it.')}</span></p>
-    <div className="panel scroll wordlist"><table><thead><tr><th>English</th><th>አማርኛ</th><th>Qafar af</th></tr></thead><tbody>{FIRST_WORDS.map((w) => <tr key={w}><th scope="row">{w}</th><td lang="am">{am[w] ?? ''}</td><td><input defaultValue={S.desk.words[w] ?? ''} maxLength={120} aria-label={tr('{0} in Afar', w)} placeholder={tr('Not written yet')} onBlur={(e) => { if (e.target.value.trim() !== (S.desk.words[w] ?? '')) run(T.setWord(me, w, e.target.value), 'Saved') }} /></td></tr>)}</tbody></table></div></>
+  return <><Top t={tr('Languages')} lede={tr('English is ready. Amharic and Afar are drafts. A native speaker has corrected {0} of {1} first words in Afar.', n, FIRST_WORDS.length)} how={['Sit with a person who speaks Afar as a first language.', 'Correct each word the way they say it. It is saved when you leave the field.', 'Choose Qafar af at the side. Words that are missing stay in English.']} />
+    <p className="hint"><Icon n="words" /><span>{tr('The Afar text is a machine draft. A wrong word about these subjects can hurt, so a native speaker must read it before real use.')}</span></p>
+    <div className="panel scroll wordlist"><table><thead><tr><th>English</th><th>አማርኛ</th><th>Qafar af</th></tr></thead><tbody>{FIRST_WORDS.map((w) => <tr key={w}><th scope="row">{w}</th><td lang="am">{am[w] ?? ''}</td><td><input defaultValue={S.desk.words[w] ?? AFAR[w] ?? ''} maxLength={120} aria-label={tr('{0} in Afar', w)} placeholder={tr('Not written yet')} onBlur={(e) => { if (e.target.value.trim() !== (S.desk.words[w] ?? AFAR[w] ?? '')) run(T.setWord(me, w, e.target.value), 'Saved') }} /></td></tr>)}</tbody></table></div></>
 }
 export function Copy({ me }: { me: S.Person }) {
   const [sure, ask] = useState(false), n: [string, number][] = [['Sessions', S.db.sessions.length], ['Questions', S.desk.voices.length], ['Agreed actions', S.desk.actions.length], ['People with access', S.everyone().filter((p) => p.active).length], ['Lines in the activity list', S.allLog().length]]

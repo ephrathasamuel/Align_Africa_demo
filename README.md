@@ -23,7 +23,7 @@ Double click `Start demo.cmd`, or run `npm install` and `npm run dev`.
 
 ## Languages
 * English, and a draft in Amharic that needs a native reader (src/amharic*.json). The front page and the partner report are in English only.
-* Afar has no words yet. The page Languages collects them from a native speaker, and they show at once in that browser.
+* Afar is a machine draft of about 1,000 sentences, checked by translating it back. What failed the check stays in English. A native speaker must read it before real use, and can correct the first words on the page Languages.
 * What people wrote, and the ready answers about health and law, stay as they were written.
 
 ## Commands

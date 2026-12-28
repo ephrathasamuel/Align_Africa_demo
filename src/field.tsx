@@ -5,7 +5,7 @@ import { FieldMap } from './ground'
 import { PlanPage } from './roles'
 import { PlaceNote } from './community'
 import { GetReady } from './desks'
-import { Num, State, WORD, Story, Top, Info, Pick, Dialog, Field, Bad, Icon, go, run, url, tr, many, day, longDay, trPlace } from './ui'
+import { Num, State, WORD, Story, Top, Info, Pick, Dialog, Field, Bad, Icon, go, run, url, tr, many, day, longDay, trPlace, useNew } from './ui'
 
 const ORDER: S.Status[] = ['planned', 'missing', 'returned', 'review', 'approved']
 const late = (n: number) => many('1 day late', '{0} days late', n)
@@ -42,7 +42,7 @@ function Board({ on, page }: { on: string; page: string }) {
     {S.db.sessions.map((s) => { const p = spot.get(s.id)!; return <a key={s.id} href={url(page, s.id)} className={s.id === on ? 'on' : ''} style={{ transform: `translate(${p[0]}px,${p[1]}px)` }} title={`${tr(S.titleOf(s))}, ${trPlace(s)}`} aria-label={`${S.num(s)}, ${tr(S.titleOf(s))}, ${trPlace(s)}, ${tr(WORD[S.statusOf(s)])}`}><Num s={s} size={D} /></a> })}</>}</div>
 }
 
-export function Plan({ me }: { me: S.Person }) { const [planning, plan] = useState(false); return <><PlanPage add={() => plan(true)} />{planning && <PlanForm me={me} close={() => plan(false)} />}</> }
+export function Plan({ me, id }: { me: S.Person; id: string }) { const [planning, plan] = useState(false); useNew(id, () => S.may(me, 'plan') && plan(true)); return <><PlanPage add={() => plan(true)} />{planning && <PlanForm me={me} close={() => plan(false)} />}</> }
 
 export const Head = ({ s }: { s: S.Session }) => <div className="shead"><Num s={s} size={62} /><div><h2>{tr(S.titleOf(s))}</h2><p>{trPlace(s)}, {S.personName(s.officer)}</p><State st={S.statusOf(s)} /></div></div>
 export const Facts = ({ r }: { r: S.Rec }) => <div className="facts">{r.held ? <><p className="figure"><b>{r.total}</b><span>{r.women != null ? tr('people, {0} women and girls', r.women) : tr('people, women and girls not counted')}</span></p>{r.women != null && r.total > 0 && <Share n={r.total} w={r.women} />}<p className="fine">{tr('Held on {0}', longDay(r.date))}</p></> : <p className="figure"><b>{tr('Not held')}</b></p>}{r.note && <blockquote>{r.note}</blockquote>}</div>

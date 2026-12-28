@@ -111,7 +111,7 @@ test('counting by touch never goes below zero and belongs to mobilizers', () => 
   const h = who('hawa'); T.count(h, 'women', 1); T.count(h, 'girls', 1); T.count(h, 'men', 1); T.count(h, 'men', -1); T.count(h, 'men', -1); expect(T.tallySum(T.tallyOf(h))).toBe(2); expect(T.count(who('sara'), 'men', 1)).toBeTruthy(); T.clearTally(h); expect(T.tallySum(T.tallyOf(h))).toBe(0)
 })
 test('every desk starts with work that is really open, and it leaves the list when done', () => {
-  for (const p of S.everyone()) { const l = T.tasksOf(p); expect(l.length).toBeGreaterThan(0); expect(l.map((x) => x.when)).toEqual([...l.map((x) => x.when)].sort((a, b) => ['late', 'today', 'soon'].indexOf(a) - ['late', 'today', 'soon'].indexOf(b))) }
+  for (const p of S.everyone().filter((x) => x.role !== 'board')) { const l = T.tasksOf(p); expect(l.length, p.id).toBeGreaterThan(0); expect(l.map((x) => x.when)).toEqual([...l.map((x) => x.when)].sort((a, b) => ['late', 'today', 'soon'].indexOf(a) - ['late', 'today', 'soon'].indexOf(b))) }
   const h = who('hawa'); expect(T.tasksOf(h)[0]).toMatchObject({ page: 'my', id: 'S-12', when: 'late' }); expect(S.save(h, 'S-12', rec())).toBeNull(); expect(T.tasksOf(h).some((x) => x.id === 'S-12')).toBe(false); expect(T.tasksOf(who('dawit')).some((x) => x.id === 'S-12')).toBe(true)
 })
 test('alerts for the finance desk stay out of the shared record', () => {

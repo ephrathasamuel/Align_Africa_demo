@@ -4,10 +4,10 @@ import * as S from './store'
 import { print } from './guard'
 export interface Row { id: string; prog: string; region: string; kind: string; day: number; total: number; women: number; wait: number; ok: boolean }
 export const PROGS: [string, string][] = [['f4b', 'Future4Binti pilot'], ['b', 'Sample programme B'], ['c', 'Sample programme C']]
-const AREAS: Record<string, string[]> = { b: ['Afar', 'Somali', 'Oromia', 'Amhara', 'Dire Dawa'], c: ['Oromia', 'Sidama', 'Somali'] }
-export const REGIONS = ['Afar', 'Amhara', 'Dire Dawa', 'Oromia', 'Sidama', 'Somali']
+const AREAS: Record<string, string[]> = { b: ['Afar', 'Gambella', 'Amhara', 'Benishangul Gumuz', 'Harari'], c: ['Amhara', 'Benishangul Gumuz', 'Gambella'] }
+export const REGIONS = ['Afar', 'Amhara', 'Benishangul Gumuz', 'Gambella', 'Harari']
 /** How many sessions a region holds, how large they are, how fast they are checked. Made up, but different, so the page has something to say. */
-const SHAPE: Record<string, [number, number, number]> = { 'b Afar': [.6, 31, 3], 'b Somali': [1.1, 36, 4], 'b Oromia': [1.7, 41, 3], 'b Amhara': [1.2, 38, 2], 'b Dire Dawa': [.5, 27, 9], 'c Oromia': [1.5, 44, 3], 'c Sidama': [.9, 33, 4], 'c Somali': [.6, 30, 7] }
+const SHAPE: Record<string, [number, number, number]> = { 'b Afar': [.6, 31, 3], 'b Gambella': [1.1, 36, 4], 'b Amhara': [1.7, 41, 3], 'b Benishangul Gumuz': [1.2, 38, 2], 'b Harari': [.5, 27, 9], 'c Amhara': [1.5, 44, 3], 'c Benishangul Gumuz': [.9, 33, 4], 'c Gambella': [.6, 30, 7] }
 export const MONTHS = 24
 const dice = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 /** Always the same sample for the same size. */
@@ -30,7 +30,7 @@ export const pick = (l: Row[], v: View) => l.filter((r) => (!v.prog || r.prog ==
 const mid = (l: number[]) => { const a = [...l].sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null }
 export const sums = (l: Row[]) => { const ok = l.filter((r) => r.ok), people = ok.reduce((n, r) => n + r.total, 0), women = ok.reduce((n, r) => n + r.women, 0); return { sessions: ok.length, people, women, share: people ? (women / people) * 100 : null, waiting: l.length - ok.length, days: mid(ok.map((r) => r.wait)) } }
 /** Sample goals for each month, set a little above what a good month brings. The pilot keeps the goals of the MERL officer, spread over its two months. */
-const GOAL: Record<string, number> = { 'b Afar': 215, 'b Somali': 520, 'b Oromia': 900, 'b Amhara': 560, 'b Dire Dawa': 235, 'c Oromia': 950, 'c Sidama': 360, 'c Somali': 240 }
+const GOAL: Record<string, number> = { 'b Afar': 215, 'b Gambella': 520, 'b Amhara': 900, 'b Benishangul Gumuz': 560, 'b Harari': 235, 'c Amhara': 950, 'c Benishangul Gumuz': 360, 'c Gambella': 240 }
 const PART: Record<string, number> = { '1.1': .53, '1.2': .32, '2.1': .15 }
 export function goal(v: View, region = v.region) {
   let n = 0; for (const [k, g] of Object.entries(GOAL)) { const [p, ...a] = k.split(' '); if ((!v.prog || v.prog === p) && (!region || region === a.join(' '))) n += g * v.months * (v.kind ? PART[v.kind] : 1) }

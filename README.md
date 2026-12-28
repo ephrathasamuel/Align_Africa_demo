@@ -9,7 +9,7 @@ Double click `Start demo.cmd`, or run `npm install` and `npm run dev`.
 
 ## Pages
 * Front page: the story, moved by scrolling
-* Sign in: touch one of nine sample people, no password. Accounts that can change numbers, money or access show a second step with a six digit code, and the phone with the code stands beside it
+* Sign in: choose an office, then touch one of 36 sample people, no password. Accounts that can change numbers, money or access show a second step with a six digit code, and the phone with the code stands beside it
 * My day: the first thing to do, then the rest, and every tool in plain words. The same first page for everybody
 * Community mobilizer: sessions, counting by touch, questions, groups, ready answers, activity report, places
 * Project coordinator: sessions by step or on the map, questions with who asked, where and how many, team, work plan, places, partners
@@ -19,6 +19,10 @@ Double click `Start demo.cmd`, or run `npm install` and `npm run dev`.
 * Programme director: overview of all programmes and regions, access to decide, security, report, questions, targets, budget, pilot results, activity
 * IT administrator: people and invitations, security and incidents, connections, size and speed, agreements before real use, languages, copy of the data, activity
 * Everybody: messages, agreed actions, help, and Find (Ctrl and K)
+* Executive director: the Executive office with decisions, regions, late work and a form to give work. The parts can be moved or hidden. Reads every desk, and changes the work of another desk only after stepping in with a reason, for one hour
+* Regional coordinators, project officers and field workers: tasks, their own region, who works where
+* Programme manager, MERL manager, finance manager, communications, gender and inclusion, training, logistics, board member: the pages their work needs
+* Everybody except the board: Tasks, regions, who works where
 * Phone and office together: `#/live`, with an eight step guide
 
 ## Works here, and official system
@@ -38,9 +42,23 @@ Needs the official system, with a server:
 * Real connections with partner systems, after they are agreed
 * A test by outside security experts, and watching day and night
 
+## Adding data
+
+The button Add lists everything a person may write down: tasks, finished work that nobody planned, groups, questions, sessions, places, answers, payments, budget lines, partners, people, districts and kinds of work. Nobody sees a form they have no right to use. The forms are in src/adding.tsx, the rules in src/tools.ts, src/work.ts and src/store.ts.
+
+## Regions, staff and tasks
+* Rules in src/work.ts. A person sees the region or district they work in. The head office sees all regions
+* The five regions are named on alignafrica.org. Their work, offices, people and numbers here are samples
+* Work goes down the line only. Somebody else always checks finished work that counts people
+* The phone app knows six jobs and stops at any other, so the larger team is kept by the website only
+
+## Without a signal
+* After the first visit the site opens without a signal (public/sw.js). Tasks and session numbers written then wait on the device and go out when the signal returns
+* In this demo there is no server, so sending means moving into the record of the same browser
+
 ## Languages
 * English, and a draft in Amharic that needs a native reader (src/amharic*.json). The front page and the partner report are in English only.
-* Afar is a machine draft of about 1,300 sentences, checked by translating it back. What failed the check stays in English. A native speaker must read it before real use, and can correct the first words on the page Languages.
+* Afar is a machine draft of about 1,750 sentences, checked by translating it back. What failed the check stays in English. A native speaker must read it before real use, and can correct the first words on the page Languages.
 * What people wrote, and the ready answers about health and law, stay as they were written.
 
 ## Commands

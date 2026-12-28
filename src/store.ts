@@ -2,10 +2,13 @@
 // so the website and the phone read and write one record in this browser.
 import { seedDesk, goodDesk, type Desk } from './desk'
 import { seedOrg, sealLog, over } from './org'
-export type Role = 'officer' | 'coordinator' | 'reviewer' | 'reporting' | 'director' | 'admin' | 'finance'
+import { seedWork, steppedIn, sendHeld, regionsOf } from './work'
+export type Role = 'officer' | 'coordinator' | 'reviewer' | 'reporting' | 'director' | 'admin' | 'finance' | 'exec' | 'board' | 'manager' | 'merl' | 'finlead' | 'comms' | 'gesi' | 'hr' | 'logistics' | 'area' | 'project' | 'worker'
+/** The phone app knows these jobs and no others. Everybody else is kept by the website only. */
+export const PHONE_ROLES: Role[] = ['officer', 'coordinator', 'reviewer', 'reporting', 'director', 'admin']
 export type Can = 'record' | 'plan' | 'review' | 'report' | 'signOff' | 'partners' | 'people' | 'seeLog' | 'pilot' | 'voice' | 'answer' | 'check' | 'money' | 'grant'
 export type Status = 'planned' | 'missing' | 'returned' | 'review' | 'approved'
-export interface Person { id: string; name: string; role: Role; active: boolean }
+export interface Person { id: string; name: string; role: Role; active: boolean; boss?: string; region?: string; district?: string }
 export interface Rec { held: boolean; date: string; total: number; women: number | null; note: string; savedAt: string }
 export interface Line { by: string; kind: string; text: string; at: string }
 export interface Session { id: string; indicator: string; woreda: string; site: number; officer: string; day: string; due: string; record: Rec | null; firstSaved: string | null; receivedAt: string | null; approvedAt: string | null; returned: boolean; story: Line[] }
@@ -24,8 +27,11 @@ export interface Db {
 export interface Msg { room: string; by: string; text: string; at: string }
 interface Talk { msgs: Msg[]; seen: Record<string, string> }
 
-export const ROLE: Record<Role, string> = { officer: 'Community mobilizer', coordinator: 'Project coordinator', reviewer: 'MERL officer', finance: 'Finance officer', reporting: 'Reporting lead', director: 'Programme director', admin: 'IT administrator' }
-const RIGHTS: Record<Role, Can[]> = { officer: ['record', 'voice'], coordinator: ['plan', 'partners', 'answer'], reviewer: ['review', 'check'], finance: ['money'], reporting: ['report', 'partners'], director: ['signOff', 'pilot', 'seeLog', 'grant'], admin: ['people', 'seeLog'] }
+export const ROLE: Record<Role, string> = { officer: 'Community mobilizer', coordinator: 'Project coordinator', reviewer: 'MERL officer', finance: 'Finance officer', reporting: 'Reporting lead', director: 'Programme director', admin: 'IT administrator', exec: 'Executive director', board: 'Board member', manager: 'Programme manager', merl: 'MERL manager', finlead: 'Finance manager', comms: 'Communications and partnerships manager', gesi: 'Gender and inclusion specialist', hr: 'People and training officer', logistics: 'Logistics officer', area: 'Regional coordinator', project: 'Project officer', worker: 'Field worker' }
+const RIGHTS: Record<Role, Can[]> = { officer: ['record', 'voice'], coordinator: ['plan', 'partners', 'answer'], reviewer: ['review', 'check'], finance: ['money'], reporting: ['report', 'partners'], director: ['signOff', 'pilot', 'seeLog', 'grant'], admin: ['people', 'seeLog'],
+  exec: ['signOff', 'pilot', 'seeLog', 'grant', 'plan', 'partners', 'answer'], board: [], manager: ['answer'], merl: ['check'], finlead: ['money'], comms: ['partners'], gesi: ['answer'], hr: [], logistics: [], area: [], project: [], worker: [] }
+/** What the executive director can do in the place of somebody else, for one hour and with a reason. Counting people is not in it: nobody counts a session they did not see. */
+export const STAND_IN: Can[] = ['review', 'check', 'money', 'report', 'people']
 export const WOREDAS = ['Dubti', 'Asayita', 'Afambo']
 export const INDICATORS = [
   { id: '1.1', session: 'Community dialogue', text: 'People attending community dialogue sessions' },
@@ -99,6 +105,7 @@ const seedTalk = (): Talk => {
   return { seen: {}, msgs: [
     { room: 'team', by: 'mahlet', text: 'Good morning all. The partner report is due in nine days. Please send what is still on your phones.', at: at(-1, 8, 40) },
     { room: 'team', by: 'kedija', text: 'Everything from Afambo is sent.', at: at(-1, 9, 5) },
+    { room: 'r:Gambella', by: 'gatluak', text: 'The health post is ready for the cooking demonstration. We still need a second speaker for the Nuer group.', at: at(-1, 15, 20) },
     { room: 'S-12', by: 'mahlet', text: 'Hawa, did the dialogue at site 2 go ahead?', at: at(-1, 10, 15) },
     { room: 'S-12', by: 'hawa', text: 'Yes, it did. The signal was gone there, I will send it today.', at: at(-1, 16, 50) },
   ] }
@@ -113,7 +120,9 @@ const ses = (k: string, v?: string | null) => { try { if (v === undefined) retur
 const good = (d: any): d is Db => d && ['people', 'sessions', 'partners', 'reports', 'notices', 'log'].every((k) => Array.isArray(d[k])) && d.sessions.length > 0 && typeof d.n === 'number' && typeof d.phone === 'object'
 
 export let db: Db, talk: Talk, desk: Desk
-const newDesk = (): Desk => { const d = addDays(now(), 0); return { ...seedDesk((n, h, m = 0) => iso(addDays(d, n, h, m))), org: seedOrg() } }
+const newDesk = (): Desk => { const d = addDays(now(), 0); return { ...seedDesk((n, h, m = 0) => iso(addDays(d, n, h, m))), org: seedOrg(), work: seedWork((n, h, m = 0) => iso(addDays(d, n, h, m))) } }
+/** A browser that was here before the larger team: bring the new people and tasks, keep the rest. */
+const grown = (k: Desk): Desk => { const org = { ...seedOrg(), ...k.org }; if (k.work) return { ...k, org }; const f = newDesk(); return { ...k, org, work: f.work, staff: [...k.staff, ...f.staff.filter((p) => !k.staff.some((x) => x.id === p.id))] } }
 let version = 0
 const heard = new Set<() => void>()
 export const listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f) } }
@@ -122,9 +131,11 @@ const tell = () => { version++; heard.forEach((f) => f()) }
 function pull() {
   try { const d = JSON.parse(JSON.parse(read(KEY)!)); db = good(d) ? d : seed() } catch { db = seed() }
   try { const t = JSON.parse(read(TALK)!); talk = Array.isArray(t.msgs) && t.seen ? t : seedTalk() } catch { talk = seedTalk() }
-  try { const k = JSON.parse(read(DESK)!); desk = goodDesk(k) ? { ...k, org: { ...seedOrg(), ...k.org } } : newDesk() } catch { desk = newDesk() }
+  try { const k = JSON.parse(read(DESK)!); desk = goodDesk(k) ? grown(k) : newDesk() } catch { desk = newDesk() }
 }
-const push = () => { sealLog(); write(KEY, JSON.stringify(JSON.stringify(db))); write(TALK, JSON.stringify(talk)); write(DESK, JSON.stringify(desk)) }
+/** The phone app stops at a name it does not know. When somebody of the larger team wrote in the shared record, the name goes with it, as an account that is switched off. */
+const introduce = () => { const all = JSON.stringify(db); for (const p of desk.staff) if (all.includes(`"${p.id}"`) && !db.people.some((x) => x.id === p.id)) db.people.push({ id: p.id, name: p.name, role: 'director', active: false }) }
+const push = () => { introduce(); sealLog(); write(KEY, JSON.stringify(JSON.stringify(db))); write(TALK, JSON.stringify(talk)); write(DESK, JSON.stringify(desk)) }
 export function start(at?: () => Date) {
   if (at) clock = at
   pull(); remindAll(); push(); tell()
@@ -134,14 +145,14 @@ export const copyText = () => JSON.stringify({ db, talk, desk })
 export function restore(by: Person, text: string): string | null {
   if (!may(by, 'people')) return 'Only the IT administrator can bring a copy back.'
   try {
-    const x = JSON.parse(text); if (!good(x.db) || !goodDesk(x.desk) || !Array.isArray(x.talk?.msgs) || x.db.people.some((p: Person) => p.role === 'finance' || !ROLE[p.role])) return 'This file is not a copy of this system.'
-    db = x.db; talk = x.talk; desk = { ...x.desk, org: { ...seedOrg(), ...x.desk.org } }; log(by, 'Brought a locked copy back', ''); push(); tell(); return null
+    const x = JSON.parse(text); if (!good(x.db) || !goodDesk(x.desk) || !Array.isArray(x.talk?.msgs) || x.db.people.some((p: Person) => !PHONE_ROLES.includes(p.role))) return 'This file is not a copy of this system.'
+    db = x.db; talk = x.talk; desk = grown(x.desk); log(by, 'Brought a locked copy back', ''); push(); tell(); return null
   } catch { return 'This file is not a copy of this system.' }
 }
 export function reset() { db = seed(); talk = seedTalk(); desk = newDesk(); remindAll(); push(); tell() }
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === TALK || e.key === DESK || e.key === null) { pull(); tell() } })
-  window.addEventListener('online', () => { const p = user(); if (p) flush(p) })
+  window.addEventListener('online', () => { sendHeld(); const p = user(); if (p) flush(p) })
 }
 /** Read the newest record, apply the rule, save. A rule answers with the reason when it says no. */
 export function change(rule: () => string | null | void): string | null {
@@ -152,7 +163,8 @@ export function change(rule: () => string | null | void): string | null {
 
 // ---- who is signed in, for this browser tab only
 /** The people of the shared record, and the desks that only the website has. */
-export const everyone = () => [...db.people, ...desk.staff]
+export const everyone = () => [...db.people.filter((p) => !desk.staff.some((x) => x.id === p.id)), ...desk.staff]
+export const gone = (id: string) => over(id)
 export const allLog = () => [...db.log, ...desk.log].sort((a, b) => (a.at < b.at ? -1 : 1))
 export const user = () => everyone().find((p) => p.id === ses('align_web') && p.active && !over(p.id)) ?? null
 export function enter(id: string) {
@@ -167,7 +179,7 @@ export const seat = (id: string) => { ses('align_web', id); tell() }
 export const preparePhone = () => { ses('align_phone', ses('align_phone') ?? 'hawa'); ses('align_front', 'phone'); ses('align_split', null) }
 
 // ---- reading
-export const may = (p: Person | null, c: Can) => !!p && p.active && RIGHTS[p.role].includes(c)
+export const may = (p: Person | null, c: Can) => !!p && p.active && (RIGHTS[p.role].includes(c) || (p.role === 'exec' && STAND_IN.includes(c) && steppedIn(p)))
 export const personName = (id: string) => everyone().find((p) => p.id === id)?.name ?? id
 export const find = (id: string) => db.sessions.find((s) => s.id === id)
 export const titleOf = (s: { indicator: string }) => INDICATORS.find((i) => i.id === s.indicator)!.session
@@ -344,6 +356,7 @@ export const decideReport = (by: Person, yes: boolean, why = '') => change(() =>
   const r = report()
   if (!may(by, 'signOff')) return 'Only the programme director can decide.'
   if (r?.status !== 'sent') return 'No report is waiting.'
+  if (yes && r.madeBy === by.id) return 'You made this draft yourself, so somebody else must approve it.'
   if (yes && stale()) return 'Figures changed after this version. Send it back for a new draft.'
   if (!yes && why.trim().length < 5) return 'Write what must change.'
   r.status = yes ? 'approved' : 'returned'; r.comment = why.trim(); r.approvedBy = yes ? by.id : null
@@ -364,6 +377,18 @@ export function csv(r: Report) {
 }
 
 // ---- partners, people, pilot
+export const addPartner = (by: Person, x: { name: string; contact: string; agreement: string; ends: Date; deadline: Date; rhythm: string }) => change(() => {
+  const n = x.name.trim()
+  if (!may(by, 'partners')) return 'You cannot change the partner register.'
+  if (n.length < 3) return 'Write a name.'
+  if (db.partners.some((p) => p.name.toLowerCase() === n.toLowerCase())) return 'This name is already in the list.'
+  if (!x.contact.trim()) return 'Name the responsible contact.'
+  if (hasContact([n, x.contact, x.agreement].join(' '))) return 'Write the role of the contact, not a phone number or email.'
+  if (isNaN(+x.deadline) || daysBetween(now(), x.deadline) < 0) return 'Choose a day from today on.'
+  if (isNaN(+x.ends) || daysBetween(x.deadline, x.ends) < 0) return 'The deadline is after the agreement ends.'
+  let i = db.partners.length + 1; while (db.partners.some((p) => p.id === 'p' + i)) i++
+  db.partners.push({ id: 'p' + i, name: n.slice(0, 60), contact: x.contact.trim().slice(0, 60), agreement: x.agreement.trim().slice(0, 60) || 'Agreement', ends: iso(x.ends), deadline: iso(x.deadline), format: 'Indicator table and short summary', rhythm: x.rhythm }); log(by, `Added the partner ${n}`, '')
+})
 export const savePartner = (by: Person, id: string, contact: string, deadline: Date) => change(() => {
   const p = db.partners.find((x) => x.id === id)
   if (!may(by, 'partners') || !p) return 'You cannot change the partner register.'
@@ -414,8 +439,8 @@ export const decide = (by: Person, what: string, why: string) => change(() => {
 
 // ---- talk. A room is the whole team, the report, or one session. People only see the rooms their work needs.
 export function rooms(p: Person): string[] {
-  const s = p.role === 'officer' ? db.sessions.filter((x) => x.officer === p.id) : ['coordinator', 'reviewer', 'director'].includes(p.role) ? db.sessions : []
-  return ['team', ...(['reviewer', 'reporting', 'director'].includes(p.role) ? ['report'] : []), ...s.map((x) => x.id)]
+  const s = p.role === 'officer' ? db.sessions.filter((x) => x.officer === p.id) : ['coordinator', 'reviewer', 'director', 'exec'].includes(p.role) ? db.sessions : []
+  return ['team', ...(['admin', 'board'].includes(p.role) ? [] : regionsOf(p).map((r) => 'r:' + r.id)), ...(['reviewer', 'reporting', 'director', 'exec'].includes(p.role) ? ['report'] : []), ...s.map((x) => x.id)]
 }
 export const msgsIn = (room: string) => talk.msgs.filter((m) => m.room === room)
 export const unreadIn = (p: Person, room: string) => msgsIn(room).filter((m) => m.by !== p.id && m.at > (talk.seen[`${p.id}|${room}`] ?? '')).length

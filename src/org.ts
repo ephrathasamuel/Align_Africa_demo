@@ -1,6 +1,7 @@
 // Accounts, sign in rules and incidents. The same habit: a rule answers with the reason when it says no.
 import * as S from './store'
 import * as G from './guard'
+import { REGIONAL, regionOf, openOf } from './work'
 export interface Ask { id: string; kind: 'invite' | 'role'; person: string; name: string; from: S.Role | null; role: S.Role; area: string; until: string; by: string; at: string; answer: '' | 'yes' | 'no'; doneBy: string; doneAt: string }
 export interface Incident { id: string; what: string; level: Level; by: string; at: string; toldAt: string | null; closedAt: string | null; lesson: string }
 export type Two = 'off' | 'leaders' | 'all'
@@ -10,9 +11,9 @@ export const seedOrg = (): Org => ({ two: 'leaders', idle: 60, asks: [], until: 
 const change: typeof S.change = (rule) => S.change(rule), t = () => S.iso(S.now()), o = () => S.desk.org
 
 /** Work that can change numbers, money or access. A second person has to agree before somebody gets it. */
-export const WEIGHTY: S.Role[] = ['reviewer', 'finance', 'director', 'admin']
-export const LEADERS: S.Role[] = ['director', 'admin', 'finance']
-export const TWO: [Two, string][] = [['off', 'Nobody'], ['leaders', 'Director, finance and IT'], ['all', 'Everybody']]
+export const WEIGHTY: S.Role[] = ['reviewer', 'finance', 'director', 'admin', 'exec', 'merl', 'finlead']
+export const LEADERS: S.Role[] = ['exec', 'director', 'admin', 'finance', 'finlead']
+export const TWO: [Two, string][] = [['off', 'Nobody'], ['leaders', 'Directors, finance and IT'], ['all', 'Everybody']]
 export const IDLE = [15, 30, 60]
 export const TRIES = 5, REST = 5, HOURS = 72
 export const over = (id: string) => { const u = o().until[id]; return !!u && S.daysBetween(S.when(u), S.now()) > 0 }
@@ -40,9 +41,12 @@ export const setRule = (by: S.Person, two: Two, idle: number) => change(() => {
 // ---- giving, changing and ending access
 const tidy = (n: string) => n.trim().replace(/\s+/g, ' ')
 const endOk = (d: string) => !d || S.daysBetween(S.now(), S.fromDay(d)) > 0
+const badArea = (role: S.Role, area: string) => role === 'officer' && !S.WOREDAS.includes(area) ? 'Choose the woreda.' : REGIONAL.includes(role) && !regionOf(area) ? 'Choose the region.' : null
+/** Only these jobs have a place. Everybody else works for the whole organisation. */
+export const hasArea = (role: S.Role) => role === 'officer' || REGIONAL.includes(role)
 const place = (a: Ask) => {
-  if (a.kind === 'invite') { (a.role === 'finance' ? S.desk.staff : S.db.people).push({ id: a.person, name: a.name, role: a.role, active: true }) } else S.everyone().find((p) => p.id === a.person)!.role = a.role
-  if (a.area) o().area[a.person] = a.area
+  if (a.kind === 'invite') { (S.PHONE_ROLES.includes(a.role) ? S.db.people : S.desk.staff).push({ id: a.person, name: a.name, role: a.role, active: true }) } else S.everyone().find((p) => p.id === a.person)!.role = a.role
+  if (a.area) { o().area[a.person] = a.area; const p = S.desk.staff.find((x) => x.id === a.person); if (p) { p.region = a.area; p.district = ''; delete p.boss } }
   if (a.until) o().until[a.person] = a.until
 }
 export const invite = (by: S.Person, name: string, role: S.Role, area = '', until = '') => change(() => {
@@ -52,17 +56,18 @@ export const invite = (by: S.Person, name: string, role: S.Role, area = '', unti
   if (S.hasContact(n)) return S.NO_CONTACT
   if (!S.ROLE[role]) return 'Choose the work of this person.'
   if (S.everyone().some((p) => p.name.toLowerCase() === n.toLowerCase()) || o().asks.some((a) => !a.answer && a.name.toLowerCase() === n.toLowerCase())) return 'There is already a person with this name.'
-  if (role === 'officer' && !S.WOREDAS.includes(area)) return 'Choose the woreda.'
+  if (badArea(role, area)) return badArea(role, area)
   if (!endOk(until)) return 'The last day must be after today.'
-  const a: Ask = { id: 'R-' + ++o().n, kind: 'invite', person: 'new' + o().n, name: n.slice(0, 60), from: null, role, area: role === 'officer' ? area : '', until: until ? S.iso(S.fromDay(until)) : '', by: by.id, at: t(), answer: '', doneBy: '', doneAt: '' }
+  const a: Ask = { id: 'R-' + ++o().n, kind: 'invite', person: 'new' + o().n, name: n.slice(0, 60), from: null, role, area: hasArea(role) ? area : '', until: until ? S.iso(S.fromDay(until)) : '', by: by.id, at: t(), answer: '', doneBy: '', doneAt: '' }
   if (WEIGHTY.includes(role)) { o().asks.push(a); S.notifyRole('director', 'Access to decide', `${a.name}, ${S.ROLE[role]}`, ''); S.log(by, `Asked for access: ${a.name}, ${S.ROLE[role]}`, ''); return }
   place(a); S.log(by, `Invited ${a.name}, ${S.ROLE[role]}`, '')
 })
 const blocked = (p: S.Person, role: S.Role) => {
   if (p.role === role) return 'This is already the work of this person.'
-  if ((p.role === 'finance') !== (role === 'finance')) return 'Finance has its own account. Invite the person for finance instead.'
+  if (S.PHONE_ROLES.includes(p.role) !== S.PHONE_ROLES.includes(role)) return 'This work needs its own account. Invite the person for it instead.'
+  if (openOf(p.id).length) return 'This person still has open tasks. Finish them or give them to somebody else first.'
   if (p.role === 'officer' && S.db.sessions.some((s) => s.officer === p.id && !s.approvedAt)) return 'This person still has open sessions. Finish them or give them to somebody else first.'
-  if (['admin', 'director', 'reviewer', 'coordinator'].includes(p.role) && S.everyone().filter((x) => x.active && x.role === p.role).length < 2) return 'Nobody else does this work. Invite a second person first.'
+  if (['admin', 'director', 'reviewer', 'coordinator', 'exec', 'area'].includes(p.role) && S.everyone().filter((x) => x.active && x.role === p.role).length < 2) return 'Nobody else does this work. Invite a second person first.'
   return null
 }
 export const changeWork = (by: S.Person, id: string, role: S.Role, area = '') => change(() => {
@@ -70,9 +75,9 @@ export const changeWork = (by: S.Person, id: string, role: S.Role, area = '') =>
   if (!S.may(by, 'people') || !p) return 'Only the IT administrator can change the work of a person.'
   if (id === by.id) return 'You cannot change your own access.'
   const no = blocked(p, role); if (no) return no
-  if (role === 'officer' && !S.WOREDAS.includes(area)) return 'Choose the woreda.'
+  if (badArea(role, area)) return badArea(role, area)
   if (o().asks.some((a) => !a.answer && a.person === id)) return 'The director still has to decide about this person.'
-  o().asks.push({ id: 'R-' + ++o().n, kind: 'role', person: id, name: p.name, from: p.role, role, area: role === 'officer' ? area : '', until: '', by: by.id, at: t(), answer: '', doneBy: '', doneAt: '' })
+  o().asks.push({ id: 'R-' + ++o().n, kind: 'role', person: id, name: p.name, from: p.role, role, area: hasArea(role) ? area : '', until: '', by: by.id, at: t(), answer: '', doneBy: '', doneAt: '' })
   S.notifyRole('director', 'Access to decide', `${p.name}, ${S.ROLE[role]}`, ''); S.log(by, `Asked to change the work of ${p.name} to ${S.ROLE[role]}`, '')
 })
 export const setEnd = (by: S.Person, id: string, d: string) => change(() => {
@@ -86,7 +91,7 @@ export const setEnd = (by: S.Person, id: string, d: string) => change(() => {
 export const openAsks = () => o().asks.filter((a) => !a.answer)
 export const decideAsk = (by: S.Person, id: string, yes: boolean) => change(() => {
   const a = o().asks.find((x) => x.id === id)
-  if (!S.may(by, 'grant')) return 'Only the programme director can decide about access.'
+  if (!S.may(by, 'grant')) return 'Only the programme director or the executive director can decide about access.'
   if (!a || a.answer) return 'This is already decided.'
   if (a.by === by.id || a.person === by.id) return 'Nobody decides about their own access.'
   if (yes && a.kind === 'role') { const p = S.everyone().find((x) => x.id === a.person), no = p ? blocked(p, a.role) : 'This person is not here any more.'; if (no) return no }

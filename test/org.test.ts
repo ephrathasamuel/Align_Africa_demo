@@ -28,8 +28,8 @@ test('access that matters needs a second person, and nobody decides about themse
   expect(O.invite(boss(), 'Lensa D.', 'officer', 'Dubti')).toBeTruthy(); expect(O.invite(admin(), 'Le', 'officer', 'Dubti')).toBeTruthy(); expect(O.invite(admin(), 'hawa  m.', 'officer', 'Dubti')).toMatch(/already/); expect(O.invite(admin(), 'Call 0900 000 000', 'officer', 'Dubti')).toBeTruthy(); expect(O.invite(admin(), 'Lensa D.', 'officer', 'Dubti', '2026-12-28')).toMatch(/after today/)
   expect(O.invite(admin(), 'Musa R.', 'reviewer')).toBeNull(); expect(S.everyone().some((p) => p.name === 'Musa R.')).toBe(false); const a = O.openAsks()[0]
   expect(S.noticesOf(boss())[0].title).toBe('Access to decide'); expect(T.tasksOf(boss()).some((t) => t.page === 'asks')).toBe(true); expect(O.decideAsk(admin(), a.id, true)).toBeTruthy(); expect(O.decideAsk(boss(), a.id, true)).toBeNull(); expect(S.db.people.at(-1)).toMatchObject({ name: 'Musa R.', role: 'reviewer', active: true })
-  O.invite(admin(), 'Finance T.', 'finance'); O.decideAsk(boss(), O.openAsks()[0].id, true); expect(S.db.people.some((p) => p.role === 'finance')).toBe(false); expect(S.desk.staff).toHaveLength(2)
-  expect(O.changeWork(admin(), 'hawa', 'coordinator')).toMatch(/open sessions/); expect(O.changeWork(admin(), 'tesfaye', 'coordinator')).toMatch(/second person/); expect(O.changeWork(admin(), 'nahom', 'director')).toMatch(/own/); expect(O.changeWork(admin(), 'sara', 'finance')).toMatch(/Finance/)
+  O.invite(admin(), 'Finance T.', 'finance'); O.decideAsk(boss(), O.openAsks()[0].id, true); expect(S.db.people.some((p) => p.role === 'finance')).toBe(false); expect(S.desk.staff.filter((p) => p.role === 'finance')).toHaveLength(2)
+  expect(O.changeWork(admin(), 'hawa', 'coordinator')).toMatch(/open sessions/); expect(O.changeWork(admin(), 'tesfaye', 'coordinator')).toMatch(/second person/); expect(O.changeWork(admin(), 'nahom', 'director')).toMatch(/own/); expect(O.changeWork(admin(), 'sara', 'finance')).toMatch(/own account/)
   expect(O.changeWork(admin(), 'dawit', 'coordinator')).toBeNull(); expect(who('dawit').role).toBe('reviewer'); O.decideAsk(boss(), O.openAsks()[0].id, false); expect(who('dawit').role).toBe('reviewer')
 })
 test('an account with a last day closes by itself', () => {
@@ -46,7 +46,7 @@ test('an incident with personal data runs against 72 hours', () => {
 })
 test('the overview adds up, and a filter never invents people', () => {
   const v = { prog: '', region: '', kind: '', months: 12 }, all = M.everything(), x = M.look(all, v); expect(x.by.reduce((n, b) => n + b.people, 0)).toBe(x.now.people); expect(x.regions.reduce((n, r) => n + r.people, 0)).toBe(x.now.people); expect(x.regions.reduce((n, r) => n + r.goal, 0)).toBeGreaterThanOrEqual(x.goal - 3)
-  const p = M.look(all, { ...v, prog: 'f4b' }); expect(p.now).toMatchObject({ people: 298, women: 168, sessions: 9, waiting: 2 }); expect(p.goal).toBe(350); expect(M.sample(500)).toEqual(M.sample(500)); expect(all.every((r) => r.women <= r.total && r.day >= 0)).toBe(true); expect(M.flags(x).map((f) => f.region)).toContain('Dire Dawa')
+  const p = M.look(all, { ...v, prog: 'f4b' }); expect(p.now).toMatchObject({ people: 298, women: 168, sessions: 9, waiting: 2 }); expect(p.goal).toBe(350); expect(M.sample(500)).toEqual(M.sample(500)); expect(all.every((r) => r.women <= r.total && r.day >= 0)).toBe(true); expect(M.flags(x).map((f) => f.region)).toContain('Harari')
 })
 test('files for others hold approved numbers only and nothing small', () => {
   const d = JSON.parse(M.dhis2()), sum = (e: string) => d.dataValues.filter((x: any) => x.dataElement.endsWith(e)).reduce((n: number, x: any) => n + +x.value, 0); expect(sum('_PEOPLE')).toBe(298); expect(sum('_WOMEN_GIRLS')).toBe(168); expect(d.dataValues.every((x: any) => /^\d{6}$/.test(x.period))).toBe(true)

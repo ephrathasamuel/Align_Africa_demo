@@ -1,5 +1,6 @@
 // The rules behind the tools of each desk. Same habit as store.ts: a rule answers with the reason when it says no.
 import * as S from './store'
+import * as W from './work'
 import type { Kind, Voice, More, Gate, Tally } from './desk'
 import { openAsks, mustTell } from './org'
 
@@ -19,6 +20,24 @@ export const meet = (by: S.Person, id: string, next: string) => change(() => {
   if (!S.may(by, 'voice') || !g || g.woreda !== myWoreda(by)) return 'This group belongs to another woreda.'
   if (next && !(daysBetween(now(), S.fromDay(next)) > 0)) return 'The next meeting must be after today.'
   g.last = t(); g.next = next ? iso(S.fromDay(next)) : null; S.log(by, `Met the group ${g.name}, ${g.woreda}`, '')
+})
+export const addGroup = (by: S.Person, name: string, next: string) => change(() => {
+  const n = name.trim(), woreda = myWoreda(by)
+  if (!S.may(by, 'voice')) return 'Only the community mobilizer can add a group.'
+  if (n.length < 4) return 'Write a name.'
+  if (hasContact(n)) return NO_CONTACT
+  if (S.desk.groups.some((g) => g.woreda === woreda && g.name.toLowerCase() === n.toLowerCase())) return 'This name is already in the list.'
+  if (next && !(daysBetween(now(), S.fromDay(next)) > 0)) return 'The next meeting must be after today.'
+  S.desk.groups.push({ id: 'g' + ++S.desk.n + 'n', woreda, name: n.slice(0, 60), last: null, next: next ? iso(S.fromDay(next)) : null }); S.log(by, `Added the group ${n}, ${woreda}`, '')
+})
+export const addAnswer = (by: S.Person, topic: string, q: string, a: string) => change(() => {
+  if (!S.may(by, 'answer')) return 'Your work does not include answering.'
+  if (!TOPICS.includes(topic)) return 'Choose what it is about.'
+  if (q.trim().length < 8) return 'Write the question.'
+  if (a.trim().length < 10) return 'Write an answer they can use.'
+  if (hasContact(q + ' ' + a)) return NO_CONTACT
+  if (S.desk.book.some((b) => b.q.toLowerCase() === q.trim().toLowerCase())) return 'This question has an answer already.'
+  S.desk.book.push({ id: 'B-' + ++S.desk.n, topic, q: q.trim().slice(0, 200), a: a.trim().slice(0, 500), from: 'Our team', url: '', first: 'New from our team. A second person has not checked it yet.' }); S.log(by, 'Added a ready answer', '')
 })
 const plain: More = { topic: 'Something else', group: 'Several groups', share: 'Not sure', site: null, session: '', soon: false }
 export const addVoice = (by: S.Person, kind: Kind, way: string, text: string, harm: boolean | null, more: Partial<More> = {}) => change(() => {
@@ -120,6 +139,45 @@ export const askPaper = (by: S.Person, id: string) => change(() => {
   if (!S.may(by, 'money') || !s || !c || c.paper) return 'Nothing is missing here.'
   S.notify(s.officer, 'Receipts needed', `${S.titleOf(s)}, ${S.placeOf(s)}`, id); S.log(by, `Asked ${S.personName(s.officer)} for receipts`, id)
 })
+const money = (n: number) => Number.isFinite(n) && n >= 1 && n <= 5e7
+const NOT_FINANCE = 'Only the finance desk can write this.'
+/** Money for a session. Each session has one line, so nothing is counted twice. */
+export const addCost = (by: S.Person, id: string, amount: number, paper: boolean) => change(() => {
+  const s = S.find(id)
+  if (!S.may(by, 'money')) return NOT_FINANCE
+  if (!s) return 'Choose the session.'
+  if (S.desk.costs.some((c) => c.session === id)) return 'This session has a payment already.'
+  if (!money(amount)) return 'Write the amount in birr.'
+  S.desk.costs.push({ session: id, amount: Math.round(amount), paper, own: true }); S.log(by, 'Wrote down a payment', id)
+})
+export const spends = () => S.desk.spent ?? []
+export const addSpend = (by: S.Person, line: string, what: string, amount: number, paper: boolean) => change(() => {
+  const b = S.desk.budget.find((x) => x.id === line)
+  if (!S.may(by, 'money')) return NOT_FINANCE
+  if (!b || b.id === 'sessions') return 'Choose the budget line.'
+  if (what.trim().length < 4) return 'Write what the money was for.'
+  if (hasContact(what)) return NO_CONTACT
+  if (!money(amount)) return 'Write the amount in birr.'
+  b.other += Math.round(amount); (S.desk.spent ??= []).push({ id: 'P-' + ++S.desk.n, line, what: what.trim().slice(0, 120), amount: Math.round(amount), paper, at: t(), by: by.id }); S.log(by, `Wrote down a payment for ${b.name}`, '')
+})
+export const spendPaper = (by: S.Person, id: string) => change(() => { const x = spends().find((y) => y.id === id); if (!S.may(by, 'money') || !x) return NOT_FINANCE; x.paper = true; S.log(by, 'Received the receipts', '') })
+/** A wrong line can be taken out until its receipts are here. The activity list keeps that it was there. */
+export const dropPay = (by: S.Person, id: string) => change(() => {
+  const x = spends().find((y) => y.id === id), c = S.desk.costs.find((y) => y.session === id && y.own)
+  if (!S.may(by, 'money') || (!x && !c)) return NOT_FINANCE
+  if ((x ?? c)!.paper) return 'The receipts are here, so this payment stays.'
+  if (x) { S.desk.budget.find((b) => b.id === x.line)!.other -= x.amount; S.desk.spent = spends().filter((y) => y !== x) } else S.desk.costs = S.desk.costs.filter((y) => y !== c)
+  S.log(by, `Removed a payment of ${birr((x ?? c)!.amount)} birr`, '')
+})
+export const addLine = (by: S.Person, name: string, plan: number) => change(() => {
+  const n = name.trim()
+  if (!S.may(by, 'money')) return NOT_FINANCE
+  if (n.length < 4) return 'Write a name.'
+  if (S.desk.budget.some((b) => b.name.toLowerCase() === n.toLowerCase())) return 'This name is already in the list.'
+  if (hasContact(n)) return NO_CONTACT
+  if (!money(plan)) return 'Write the amount in birr.'
+  S.desk.budget.push({ id: 'L-' + ++S.desk.n, name: n.slice(0, 60), plan: Math.round(plan), other: 0, why: '' }); S.log(by, `Added the budget line ${n}`, '')
+})
 export const explainBudget = (by: S.Person, id: string, why: string) => change(() => {
   const b = S.desk.budget.find((x) => x.id === id)
   if (!S.may(by, 'money') || !b) return 'Only the finance officer can explain the budget.'
@@ -156,7 +214,7 @@ const pushAction = (by: S.Person, text: string, owner: string, due: Date, from: 
   S.desk.actions.push({ id: 'A-' + ++S.desk.n, text: text.trim().slice(0, 200), owner, due: iso(due), by: by.id, at: t(), doneAt: null, from }); S.log(by, `Agreed an action with ${S.personName(owner)}`, '')
   if (owner !== by.id) S.notify(owner, 'Something was agreed with you', `${text.trim()}. Until ${S.short(due)}.`, '')
 }
-const PLANNERS: S.Role[] = ['coordinator', 'reviewer', 'director']
+const PLANNERS: S.Role[] = ['coordinator', 'reviewer', 'director', 'exec']
 export const canAgree = (p: S.Person) => p.active && PLANNERS.includes(p.role)
 export const addAction = (by: S.Person, text: string, owner: string, due: Date) => change(() => { if (!canAgree(by)) return 'Your work does not include agreeing actions.'; const no = badAction(text, owner, due); if (no) return no; pushAction(by, text, owner, due, '') })
 export const closeAction = (by: S.Person, id: string) => change(() => {
@@ -206,7 +264,7 @@ export const costAge = (id: string) => daysBetween(when(S.find(id)!.day), now())
 export const costBy = () => S.INDICATORS.map((i) => { const l = S.desk.costs.filter((c) => { const s = S.find(c.session); return s?.indicator === i.id && s.approvedAt && s.record!.held }), sum = l.reduce((n, c) => n + c.amount, 0), people = l.reduce((n, c) => n + S.find(c.session)!.record!.total, 0); return { id: i.id, n: l.length, sum, people, each: people ? sum / people : 0, session: l.length ? sum / l.length : 0 } })
 
 // ---- ask the person who holds something back
-export const nudge = (by: S.Person, role: S.Role, what: string) => change(() => { if (!['reporting', 'director'].includes(by.role)) return 'Your work does not include this.'; const to = S.everyone().filter((p) => p.role === role && p.active); if (!to.length) return 'Nobody has this work now.'; to.forEach((p) => S.notify(p.id, 'The report waits for this', what, '')); S.log(by, `Asked the ${S.ROLE[role]} about the report`, '') })
+export const nudge = (by: S.Person, role: S.Role, what: string) => change(() => { if (!['reporting', 'director', 'exec'].includes(by.role)) return 'Your work does not include this.'; const to = S.everyone().filter((p) => p.role === role && p.active); if (!to.length) return 'Nobody has this work now.'; to.forEach((p) => S.notify(p.id, 'The report waits for this', what, '')); S.log(by, `Asked the ${S.ROLE[role]} about the report`, '') })
 
 // ---- languages: words a native speaker has written
 export const setWord = (by: S.Person, en: string, word: string) => change(() => { if (!S.may(by, 'people')) return 'Only the IT administrator can change this list.'; if (word.trim()) S.desk.words[en] = word.trim().slice(0, 120); else delete S.desk.words[en] })
@@ -219,6 +277,14 @@ const what = (s: S.Session) => `${S.titleOf(s)}, ${S.placeOf(s)}`
 export function tasksOf(p: S.Person): Task[] {
   const out: Task[] = [], add = (when: When, title: string, why: string, page: string, link: string, id?: string) => out.push({ title, why, when, page, id, link }), all = S.db.sessions, st = S.statusOf, r = S.report()
   for (const a of S.desk.actions.filter((x) => x.owner === p.id && !x.doneAt)) add(actionLate(a) ? 'late' : 'soon', a.text, `Agreed with ${S.personName(a.by)}, until ${S.short(a.due)}`, 'actions', 'Open it')
+  for (const x of W.tasksFor(p)) {
+    const held = W.mineNow(p, x.id)!, more = `${W.kindOf(x.region, x.kind).name === 'Something else' ? '' : W.kindOf(x.region, x.kind).name + '. '}`
+    if (x.who === p.id && ['todo', 'doing'].includes(held.state)) add(W.whenOf(x), x.text, `${more}From ${x.by === p.id ? 'you' : S.personName(x.by)}, until ${S.short(x.due)}${x.urgent ? '. Urgent' : ''}`, 'tasks', 'Open the task', x.id)
+    else if (x.who === p.id && held.state === 'stuck') add('soon', x.text, 'You asked for help. Go on when you can.', 'tasks', 'Open the task', x.id)
+    else if (x.by === p.id && x.who !== p.id && held.state === 'stuck') add('today', `${S.personName(x.who)} needs help`, x.story.filter((l) => l.kind === 'stuck').at(-1)?.text ?? x.text, 'tasks', 'Help now', x.id)
+    else if (x.by === p.id && x.who !== p.id && held.state === 'done') add('today', `Check the work of ${S.personName(x.who)}`, x.text, 'tasks', 'Check it', x.id)
+  }
+  if (['area', 'manager'].includes(p.role)) { const l = W.tasksFor(p).filter((x) => x.who !== p.id && x.by !== p.id && (x.state === 'stuck' || W.isLate(x))); if (l.length) add('today', one(l.length, '1 task of your teams is late or needs help', '{0} tasks of your teams are late or need help'), l[0].text, 'tasks', 'Look at it', l[0].id) }
   if (p.role === 'officer') {
     const w = myWoreda(p), mine = all.filter((s) => s.officer === p.id && !S.db.phone[s.id])
     for (const s of mine.filter((x) => st(x) === 'missing')) add('late', 'Send the numbers of your session', `${what(s)}. It was due ${S.short(s.due)}`, 'my', 'Write the numbers', s.id)
@@ -251,7 +317,7 @@ export function tasksOf(p: S.Person): Task[] {
     else if (r.status === 'approved') add('today', 'Share the report with the partner', `Version ${r.version} is approved`, 'report', 'Open the report')
     const hold = beforeSending().filter((x) => !x.ok); if (hold.length && r?.status !== 'shared') add('soon', one(hold.length, '1 thing is missing for a full report', '{0} things are missing for a full report'), hold[0].text, 'missing', 'See who has it')
   }
-  if (p.role === 'director') {
+  if (p.role === 'director' || p.role === 'exec') {
     for (const a of openAsks()) add('today', `Decide about access: ${a.name}`, S.ROLE[a.role], 'asks', 'Read and decide')
     if (r?.status === 'sent') add('today', `Sign report version ${r.version}`, `Sent by ${S.personName(r.madeBy)}`, 'report', 'Read and decide')
     const late = S.desk.voices.filter((v) => voiceState(v) === 'late'); if (late.length) add('late', one(late.length, '1 community question waits too long', '{0} community questions wait too long'), late[0].text, 'voices', 'See the questions', late[0].id)
